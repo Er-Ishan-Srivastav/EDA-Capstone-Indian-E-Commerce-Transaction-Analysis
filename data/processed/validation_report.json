@@ -76,22 +76,22 @@
     "delivery_within_7d_proxy": 432027
   },
   "quality_flag_counts": {
-    "shipping_cost_negative_flag": 10003,
+    "product_price_over_50k_flag": 108,
     "gst_negative_source_flag": 90718,
     "return_reason_without_return_flag": 0,
-    "session_over_600_flag": 0,
-    "product_price_over_50k_flag": 108,
-    "delivery_date_missing_flag": 399817,
-    "delivery_date_before_transaction_flag": 32210,
-    "refund_amount_negative_source_flag": 13708,
-    "session_over_300_flag": 0,
     "final_price_negative_source_flag": 90718,
-    "discount_over_100_flag": 95411,
+    "delivery_date_missing_flag": 399817,
     "discount_negative_flag": 95205,
-    "gst_zero_source_flag": 0,
+    "discount_over_100_flag": 95411,
+    "product_price_over_500k_flag": 0,
     "return_date_without_return_flag": 0,
     "return_date_invalid_flag": 0,
-    "product_price_over_500k_flag": 0
+    "session_over_600_flag": 0,
+    "delivery_date_before_transaction_flag": 32210,
+    "session_over_300_flag": 0,
+    "refund_amount_negative_source_flag": 13708,
+    "shipping_cost_negative_flag": 10003,
+    "gst_zero_source_flag": 0
   },
   "category_counts": {
     "Electronics": 249847,
