@@ -254,7 +254,7 @@ st += [p('4. Customer value and time series','H1x'),
 
 # actions and anomalies
 st += [p('5. Anomalies, recommendations, and limitations','H1x'),
-       p(f'After cleaning, negative final prices, negative GST, negative shipping values, and zero GST values are absent. There are {price_over_500k_total:,} source products priced above ₹500,000; these remain visible through product_price_over_500k_flag for category and SKU review rather than being automatically deleted. Sessions above 600 minutes are retained with session_over_600_flag for fraud review.','Bodyx')]
+       p(f'After cleaning, negative final prices, negative GST, and negative shipping values are absent. Zero GST is checked against a positive taxable base; zero GST on a zero-priced discounted order is mathematically valid. There are {price_over_500k_total:,} source products priced above ₹500,000; these remain visible through product_price_over_500k_flag for category and SKU review rather than being automatically deleted. Sessions above 600 minutes are retained with session_over_600_flag for fraud review.','Bodyx')]
 rec_rows=[['Priority / recommendation','Evidence and action','Illustrative financial impact']]
 for r in recs:
     if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided top-category refunds (10% scenario)'
