@@ -317,7 +317,7 @@ st=[]
 st += [p('Executive Summary','CoverTitle2'),p(f'Indian E-Commerce Transaction Analysis | {m["date_min"]} to {m["date_max"]} | PG-DBDA Capstone','SubTitle2'),
         p(f'<b>{clean_n:,}</b> cleaned transactions | <b>{m["unique_customers"]:,}</b> customers | <b>{money(m["revenue_incl_gst_total"])}</b> revenue incl. GST | <b>{pct(m["return_rate"],2)}</b> return rate','Calloutx'),
         p('What the data says','H1x'),
-        p(f'The actual source profile is compared with the brief in dataset_description_claim_audit.csv. Using the assignment's flat-18% regional revenue formula, the top two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)}. Current row counts and source anomalies are read from the regenerated cleaning profile, not hardcoded challenge assumptions. Order_status/return_flag disagreements total {int(rawanom.get("return_status_flag_conflicts",0)):,} raw rows.','Bodyx')]
+        p(f'The actual source profile is compared with the brief in dataset_description_claim_audit.csv. Using the flat-18% regional revenue formula specified in the assignment, the top two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)}. Current row counts and source anomalies are read from the regenerated cleaning profile, not hardcoded challenge assumptions. Order_status/return_flag disagreements total {int(rawanom.get("return_status_flag_conflicts",0)):,} raw rows.','Bodyx')]
 rows=[['Priority action','Business case','Scenario impact']]
 for r in recs[:3]:
     if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided cleaned refund value (scenario)'
