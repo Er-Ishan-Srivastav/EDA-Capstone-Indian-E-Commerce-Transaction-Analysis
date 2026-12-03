@@ -6,8 +6,9 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 
 - Auditable, chunk-based cleaning of the 2,030,000-row source file.
 - A deduplicated, validated cleaned export retaining the 30 source columns plus derived metrics and row-level data-quality flags. Final row count is recorded in cleaning_profile.json.
-- Analysis across returns, delivery, payment methods, regional performance, product categories, customer value, seasonality, and anomalies.
-- Statistical tests, 13 visualizations, 24 analytical summary tables, scenario-based financial estimates, and three PDF reports.
+- A mapped implementation for all 44 business questions across sections A–H, including explicit "not measurable" decisions where the source lacks required fields.
+- Statistical tests, chart exports, expanded state/category/customer/time-series tables, scenario-based financial estimates, and three PDF reports.
+- A separate raw-dataset specification audit that checks the actual CSV's byte size, schema, row count, missingness, duplicate IDs, numeric ranges, date ranges, and anomaly counts.
 
 ## Repository layout
 
@@ -22,6 +23,9 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 ├── data/
 │   ├── raw/                         # source file; intentionally not tracked
 │   ├── processed/
+│   │   ├── dataset_spec_audit.json
+│   │   ├── dataset_field_profile.csv
+│   │   ├── dataset_description_claim_audit.csv
 │   │   ├── ecommerce-transactions-cleaned.csv
 │   │   ├── cleaning_profile.json
 │   │   ├── data_quality_before_after.csv
@@ -35,6 +39,7 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 ├── tests/
 │   └── test_cleaning_pipeline.py
 ├── scripts/
+│   ├── audit_dataset_spec.py
 │   ├── data_cleaning.py
 │   ├── eda_analysis.py
 │   ├── validate_outputs.py
@@ -63,6 +68,12 @@ python -m pip install -r requirements.txt
 
 Place the original CSV at `data/raw/ecommerce-transactions-raw.csv`. The input file is not committed because it is large and was provided separately.
 
+First verify the supplied dataset description against the actual raw CSV. This step is read-only and produces a field-level profile plus a claim-by-claim match/review register:
+
+```bash
+python scripts/audit_dataset_spec.py --input data/raw/ecommerce-transactions-raw.csv
+```
+
 Run the regression tests for the cleaning rules:
 
 ```bash
@@ -78,23 +89,20 @@ python scripts/data_cleaning.py \
   --profile data/processed/cleaning_profile.json
 ```
 
-Run the EDA and export tables, metrics, and charts:
+Validate the cleaned export, then run EDA and build reports:
 
 ```bash
+python scripts/validate_outputs.py
 python scripts/eda_analysis.py \
   --cleaned data/processed/ecommerce-transactions-cleaned.csv \
   --profile data/processed/cleaning_profile.json \
   --outdir .
-```
-
-Validate the cleaned export and generate the before/after data-quality table, then build the PDF reports:
-
-```bash
-python scripts/validate_outputs.py
 python scripts/build_reports.py
 ```
 
-Open `notebooks/capstone-eda.ipynb` for the narrative walkthrough and selected results. The notebook can optionally rerun the cleaning and EDA scripts. See `DELIVERABLES.md` for the submission manifest.
+**Execution order matters:** after any change to `data_cleaning.py`, rerun cleaning, validation, EDA, and report generation. After a change only to `eda_analysis.py`, rerun EDA and report generation. Do not use old `metrics.json`, tables, notebook outputs, or PDFs as evidence after changing the pipeline.
+
+Open `notebooks/capstone-eda.ipynb` for the complete A–H walkthrough. It displays the tables for every question, the raw dataset-description audit, and the explicit limitations. The detailed 44-row implementation map is generated at `data/analysis/business_question_coverage.csv`. See `DELIVERABLES.md` for the submission manifest.
 
 ## Data handling decisions that affect interpretation
 
@@ -109,12 +117,12 @@ Open `notebooks/capstone-eda.ipynb` for the narrative walkthrough and selected r
 9. **Shipping anomalies:** negative shipping values are flagged and repaired with category medians for fulfilment-cost analysis. Because no linked refund/adjustment identifier exists, a negative amount is not assumed to be a refund.
 10. **Session durations:** values above 600 minutes are retained with session_over_600_flag for fraud/bot review. They are not treated as proof of fraudulent activity.
 11. **GST:** zero and negative source amounts are flagged and the category-level counts are exported. GST is recalculated using category rates inferred from valid source-data ratios (5%, 12%, or 18%); these are dataset-inferred, not independently validated statutory rates.
-12. **Extreme prices:** prices above ₹500,000 are retained with product_price_over_500k_flag and included in a category-level review. Furniture values can be category-plausible; Clothing values above this threshold are treated as high-risk category mismatches. All flagged SKUs require product-level validation rather than automatic deletion.
+12. **Extreme prices and sessions:** prices above ₹50,000 and ₹500,000 are retained with separate review flags. Sessions above 300 minutes (5 hours) and 600 minutes (10 hours) are retained with separate review flags. These thresholds identify candidates for review and do not prove invalidity or bot traffic.
 13. **Return label:** return_flag is the analysis label. In the source, order_status == 'Returned' conflicts with return_flag in 660,212 rows before deduplication, while return reason/date fields align with return_flag. The status field is therefore not used to overwrite the flag.
 14. **Limitations:** there is no promised_delivery_date/SLA field, so contractual on-time delivery cannot be measured. There is no cost_of_goods field, so true gross profit or margin cannot be calculated.
 ## Validation
 
-The cleaning profile records source row count, missingness, raw anomalies, duplicate counts, rating medians, category-level GST/price investigations, row counts, and cleaning actions. cleaning_decision_log.csv records every Phase 1–4 decision with original rows, affected rows, action, rationale, and final cleaned row count. raw_category_quality.csv breaks down zero-GST and >₹500,000 product-price observations by category. data_quality_before_after.csv compares raw and cleaned missingness; data_quality_outliers_before_after.csv compares anomaly counts, retained flags, repairs, and post-cleaning violations. validation_report.json records schema, uniqueness, numeric, chronology, return-metadata, flag, and reconciliation checks. The analysis outputs include metrics.json, recommendations.json, statistical test results, and supporting group-by tables under data/analysis/.
+The cleaning profile records source row count, missingness, raw anomalies, duplicate counts, rating medians, category-level GST/price investigations, row counts, and cleaning actions. cleaning_decision_log.csv records every Phase 1–4 decision with original rows, affected rows, action, rationale, and final cleaned row count. raw_category_quality.csv breaks down zero-GST and >₹50,000 / >₹500,000 product-price observations by category. The raw specification audit is produced separately by audit_dataset_spec.py and should be rerun against the exact raw CSV supplied for the project. data_quality_before_after.csv compares raw and cleaned missingness; data_quality_outliers_before_after.csv compares anomaly counts, retained flags, repairs, and post-cleaning violations. validation_report.json records schema, uniqueness, numeric, chronology, return-metadata, flag, and reconciliation checks. The analysis outputs include metrics.json, recommendations.json, statistical test results, a 44-question coverage register, and supporting group-by tables under data/analysis/.
 
 ## Data privacy and version control
 
