@@ -6,6 +6,12 @@ import json
 import sys
 from pathlib import Path
 
+# Avoid UnicodeEncodeError on Windows consoles using legacy code pages such as
+# cp1252 (the recommendation register includes the rupee symbol).
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="backslashreplace")
+
 try:
     from pypdf import PdfReader
 except ImportError as exc:
