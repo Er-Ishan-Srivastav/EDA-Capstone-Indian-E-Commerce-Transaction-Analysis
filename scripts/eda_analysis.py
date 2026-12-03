@@ -155,13 +155,14 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     cod_20pct=annual_cod*.20
     cod_savings_low=cod_20pct*50; cod_savings_high=cod_20pct*100
 
-    # Regional / category performance
-    # Preserve two revenue conventions: category-specific inferred GST is the
-    # project default; flat 18% is separately reported because the brief requests it.
+    # Regional revenue and AOV use the assignment's explicit flat-18% definition.
+    # Category-specific inferred GST remains available as a supplementary comparison.
     df['revenue_flat_18pct'] = df['order_value'] * 1.18
     region=df.groupby('buyer_state',observed=True).agg(
         transactions=('transaction_id','nunique'),customers=('user_id','nunique'),
-        revenue=('revenue_incl_gst','sum'),avg_order_value=('revenue_incl_gst','mean'),
+        revenue=('revenue_flat_18pct','sum'),avg_order_value=('revenue_flat_18pct','mean'),
+        revenue_category_gst=('revenue_incl_gst','sum'),
+        avg_order_value_category_gst=('revenue_incl_gst','mean'),
         revenue_flat_18pct=('revenue_flat_18pct','sum'),
         avg_order_value_flat_18pct=('revenue_flat_18pct','mean'),
         returns=('return_flag','sum'),return_rate=('return_flag','mean'),
@@ -171,7 +172,8 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     region['customer_count_interpretation'] = 'Distinct transacting user IDs in buyer_state; not market penetration'
     regional_category_mix=(df.groupby(['buyer_state','product_category'],observed=True)
                            .agg(transactions=('transaction_id','nunique'),
-                                revenue=('revenue_incl_gst','sum'),
+                                revenue=('revenue_flat_18pct','sum'),
+                                revenue_category_gst=('revenue_incl_gst','sum'),
                                 revenue_flat_18pct=('revenue_flat_18pct','sum'))
                            .reset_index())
     regional_category_mix['state_revenue_share'] = (
@@ -363,7 +365,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'illustrative_10pct_reduction_refund_savings_inr':refunds*.10,
         'calendar_years_covered':calendar_years,
         'revenue_flat_18pct_total':float(df.revenue_flat_18pct.sum()),
-        'revenue_flat_18pct_note':'Alternative assignment convention: order_value * 1.18; project default remains category-specific inferred GST',
+        'revenue_flat_18pct_note':'Assignment primary for regional revenue and AOV: order_value * 1.18; category-specific inferred GST remains a supplementary comparison for regional outputs',
         'market_penetration_computable':False,
         'urban_rural_return_comparison_computable':False,
         'delivery_distance_km_computable':False,
@@ -378,6 +380,8 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'illustrative_top_category_10pct_refund_savings_inr':float(ret_cat.iloc[0].refund_value)*.10,
         'bottom_5_state_revenue':float(region.tail(5).revenue.sum()),
         'illustrative_5pct_uplift_bottom_5_state_revenue_inr':float(region.tail(5).revenue.sum()*.05),
+        'average_recorded_refund_per_return_inr':float(refunds/returned) if returned else 0.0,
+        'illustrative_platform_1pp_return_reduction_refund_savings_inr':float(n*.01*(refunds/returned)) if returned else 0.0,
         'anomalies_after_cleaning':anomaly,
     })
 
@@ -400,8 +404,8 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
       ('C4','Payment mode by device type','Answered','Row-normalized device × payment table'),
       ('C5','Return rate by payment mode','Answered','Payment-specific return rates and chi-square test; Unknown excluded from inferential test'),
       ('C6','Annual savings from shifting 20% COD to UPI','Scenario only','Assumes ₹50-₹100 avoided handling cost per shifted order; not measured savings'),
-      ('D1','Revenue by state','Answered','Category-specific inferred GST and alternative flat 18% convention both exported'),
-      ('D2','AOV by state','Answered','Category-specific GST and flat 18% AOV both exported'),
+      ('D1','Revenue by state','Answered','Primary measure uses the assignment formula final_price × quantity × 1.18; category-specific inferred GST is retained as a comparison'),
+      ('D2','AOV by state','Answered','Primary AOV uses the flat-18% assignment convention; category-specific inferred GST AOV is retained as a comparison'),
       ('D3','Customer count / market penetration by state','Partially measurable','Distinct transacting user IDs are counted; population/addressable market denominator is absent'),
       ('D4','Return rate by state','Answered','return_by_state.csv and chi-square'),
       ('D5','Drivers of top-state performance','Partially measurable','State × category revenue mix, ratings and delivery averages are provided; not causal'),
@@ -481,23 +485,47 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     fig,ax=plt.subplots(figsize=(9,5)); ax.scatter(df.loc[sample_idx,'seller_rating'],df.loc[sample_idx,'return_flag'],s=6,alpha=.12)
     ax.set_title('Seller rating vs return indicator (sampled points)',weight='bold'); ax.set_xlabel('Seller rating'); ax.set_ylabel('Return flag (0/1)'); ax.grid(alpha=.2); fig.tight_layout(); fig.savefig(charts/'return_analysis/13_seller_rating_return_scatter.png',dpi=160); plt.close(fig)
 
-    # One-page recommendation register with assumptions explicit.
-    top_cat=ret_cat.iloc[0].to_dict(); top_state=region.iloc[0].to_dict(); low_states=region.tail(5).buyer_state.tolist()
-    top_cat_reasons=ret_reason.loc[ret_reason.product_category.eq(top_cat['product_category'])].sort_values('returns',ascending=False).return_reason.head(3).tolist()
+    # Five evidence-based, quantified recommendations. Scenario estimates overlap
+    # where indicated and must not be summed into one portfolio benefit.
+    top_cat=ret_cat.iloc[0].to_dict()
+    top_state=region.iloc[0].to_dict()
+    low_states=region.tail(5).buyer_state.tolist()
+    top_cat_name=str(top_cat['product_category'])
+    top_cat_reason_rows=ret_reason.loc[ret_reason.product_category.eq(top_cat_name)]
+    top_cat_reasons=top_cat_reason_rows.sort_values('returns',ascending=False).return_reason.head(3).tolist()
+    better_price_rows=top_cat_reason_rows.loc[top_cat_reason_rows.return_reason.eq('Better Price Found'),'returns']
+    better_price_returns=int(better_price_rows.iloc[0]) if len(better_price_rows) else 0
+    category_avg_refund=float(top_cat['refund_value'])/max(1,int(top_cat['returns']))
+    better_price_proxy_exposure=better_price_returns*category_avg_refund
+    better_price_proxy_savings=better_price_proxy_exposure*.10
+    average_refund_per_return=refunds/returned if returned else 0.0
+    platform_1pp_savings=float(n*.01*average_refund_per_return)
     recommendations=[
-      {'priority':1,'recommendation':f"Prioritize return prevention in {top_cat['product_category']}",
-       'evidence':f"Highest observed category return rate: {top_cat['return_rate']:.1%}; top recorded reasons in this category: {', '.join(top_cat_reasons)}.",
-       'action':'Run SKU/seller-level defect audits, tighten product content and packaging checks, then monitor category return rate weekly.',
-       'illustrative_inr_impact':float(top_cat['refund_value'])*.10,'impact_label':f"Potential avoided {top_cat['product_category']} refund value if that category's recorded refunds fall 10% (scenario, not forecast)."},
+      {'priority':1,'recommendation':f"Prioritize return prevention in {top_cat_name}",
+       'evidence':f"{top_cat_name} has the highest observed return rate ({top_cat['return_rate']:.2%}) and ₹{top_cat['refund_value']:,.0f} recorded refund value. Category return differences are not statistically significant; treat this as a pilot candidate, not a proven cause.",
+       'action':'Audit high-return SKUs and sellers, validate product specifications and packaging, and monitor category return rate and refund value weekly.',
+       'illustrative_inr_impact':float(top_cat['refund_value'])*.10,
+       'impact_label':f"₹{top_cat['refund_value']*.10:,.0f} potential avoided recorded refund value under a 10% reduction scenario; not a forecast."},
       {'priority':2,'recommendation':'Shift a controlled share of COD orders to UPI',
-       'evidence':f"COD accounts for {cod_n:,} transactions over the three-year dataset.",
-       'action':'Pilot UPI incentives at checkout for repeat customers and high-COD states; track conversion, cancellation and return guardrails.',
+       'evidence':f"COD accounts for {cod_n:,} transactions over the three-year dataset, or about {annual_cod:,.0f} per year.",
+       'action':'Pilot targeted UPI incentives for repeat customers and higher-COD segments; monitor conversion, cancellations and return guardrails.',
        'illustrative_inr_impact_low':cod_savings_low,'illustrative_inr_impact_high':cod_savings_high,
-       'impact_label':f"Annual handling-cost savings scenario for shifting 20% of average annual COD volume at ₹50-₹100 per shifted order."},
-      {'priority':3,'recommendation':f"Launch a delivery improvement plan for slower states and inter-state lanes",
-       'evidence':f"Best revenue state is {top_state['buyer_state']}; lowest-five revenue states are {', '.join(low_states)}. Cross-state delivery averages {float(cross.loc[cross.cross_state_order.eq(1),'mean'].iloc[0]) if (cross.cross_state_order==1).any() else float('nan'):.1f} days.",
-       'action':'Set explicit promised-delivery SLAs by lane, segment carrier performance, and instrument exception reasons before claiming on-time delivery.',
-       'illustrative_inr_impact':float(region.tail(5).revenue.sum()*.05),'impact_label':'Illustrative 5% revenue-uplift scenario across the five lowest-revenue states; requires demand and margin validation.'},
+       'impact_label':f"₹{cod_savings_low:,.0f}-₹{cod_savings_high:,.0f} annual avoided handling-cost scenario for shifting 20% of average annual COD volume at ₹50-₹100 per shifted order."},
+      {'priority':3,'recommendation':'Run measured growth experiments in the five lowest-revenue states',
+       'evidence':f"Lowest-five states by assignment-defined flat-18% revenue are {', '.join(low_states)}; {top_state['buyer_state']} is the largest state.",
+       'action':'Test localized assortment, acquisition and fulfilment interventions in small cohorts; scale only after incremental demand and unit economics are measured.',
+       'illustrative_inr_impact':float(region.tail(5).revenue.sum()*.05),
+       'impact_label':f"₹{region.tail(5).revenue.sum()*.05:,.0f} illustrative incremental revenue at 5% uplift on bottom-five-state revenue; not profit."},
+      {'priority':4,'recommendation':f"Address the Better Price Found cohort in {top_cat_name}",
+       'evidence':f"{better_price_returns:,} {top_cat_name} returns cite Better Price Found. Reason-level refund totals are not exported, so the value estimate uses the category's average recorded refund per return.",
+       'action':'Test price-parity checks, competitor monitoring and clearer product-value messaging on the affected SKUs; evaluate the cohort before/after.',
+       'illustrative_inr_impact':better_price_proxy_savings,
+       'impact_label':f"₹{better_price_proxy_savings:,.0f} estimated avoided refund value under a 10% cohort reduction; category-average refund proxy, not a reason-specific ledger total."},
+      {'priority':5,'recommendation':'Set a one-percentage-point absolute return-rate reduction pilot target',
+       'evidence':f"The observed return rate is {returned/n:.2%}; the scenario uses the portfolio average recorded refund of ₹{average_refund_per_return:,.0f} per returned transaction.",
+       'action':'Run controlled return-prevention pilots by category and reason, and track return rate and realized refunds against a holdout group.',
+       'illustrative_inr_impact':platform_1pp_savings,
+       'impact_label':f"₹{platform_1pp_savings:,.0f} estimated avoided refund value for a 1 percentage-point absolute reduction; this portfolio scenario overlaps category-level return scenarios and must not be added to them."},
     ]
     with open(output/'recommendations.json','w',encoding='utf-8') as f: json.dump(recommendations,f,indent=2,default=str)
 
