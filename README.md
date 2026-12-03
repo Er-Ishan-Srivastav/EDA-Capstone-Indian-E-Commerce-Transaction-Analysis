@@ -35,12 +35,13 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 │   │   ├── cleaning_decision_log.csv
 │   │   ├── raw_category_quality.csv
 │   │   └── validation_report.json
-│   └── analysis/                    # 24 group-by summaries exported by EDA
+│   └── analysis/                    # regenerated A–H analytical tables, including the 44-question coverage register
 ├── notebooks/
 │   └── capstone-eda.ipynb
 ├── tests/
 │   └── test_cleaning_pipeline.py
 ├── scripts/
+│   ├── check_deliverables.py
 │   ├── date_utils.py
 │   ├── audit_dataset_spec.py
 │   ├── data_cleaning.py
