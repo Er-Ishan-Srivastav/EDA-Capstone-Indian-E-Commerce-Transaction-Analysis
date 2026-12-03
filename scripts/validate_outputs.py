@@ -86,7 +86,8 @@ required_flags = {
     "delivery_date_missing_flag", "delivery_date_before_transaction_flag",
     "final_price_negative_source_flag",
     "return_reason_without_return_flag", "return_date_without_return_flag",
-    "return_date_invalid_flag", "shipping_cost_negative_flag", "discount_negative_flag", "discount_over_100_flag",
+    "return_date_invalid_flag", "shipping_cost_negative_flag", "refund_amount_negative_source_flag",
+    "discount_negative_flag", "discount_over_100_flag",
     "session_over_600_flag", "gst_zero_source_flag", "gst_negative_source_flag",
     "product_price_over_50k_flag", "product_price_over_500k_flag",
     "session_over_300_flag",
@@ -232,6 +233,9 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     source_ship_flag = pd.to_numeric(chunk["shipping_cost_negative_flag"], errors="coerce").fillna(-1)
     source_gst_zero_flag = pd.to_numeric(chunk["gst_zero_source_flag"], errors="coerce").fillna(-1)
     source_gst_negative_flag = pd.to_numeric(chunk["gst_negative_source_flag"], errors="coerce").fillna(-1)
+    source_refund_negative_flag = pd.to_numeric(
+        chunk["refund_amount_negative_source_flag"], errors="coerce"
+    ).fillna(-1)
     quality_flag_mismatches["shipping_source_value_flag_mismatch"] += int(
         source_ship_flag.ne(source_shipping.lt(0).astype("int8")).sum()
     )
@@ -240,6 +244,9 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     )
     quality_flag_mismatches["gst_source_negative_flag_mismatch"] += int(
         source_gst_negative_flag.ne(source_gst.lt(0).astype("int8")).sum()
+    )
+    quality_flag_mismatches["refund_source_negative_flag_mismatch"] += int(
+        source_refund_negative_flag.ne(refund_source_values.lt(0).astype("int8")).sum()
     )
 
     # Quality flags must agree with the cleaned values / recorded cleaning actions.
@@ -304,7 +311,7 @@ outlier_map = [
     ("Negative source GST", "negative_gst", "gst_negative_source_rows_recalculated", "gst_negative_source_flag"),
     ("Delivery before transaction", "delivery_before_transaction", "delivery_before_transaction_cleared", "delivery_date_before_transaction_flag"),
     ("Return date before transaction", "return_date_before_transaction", "return_before_transaction_cleared", "return_date_invalid_flag"),
-    ("Negative refund amount", "negative_refund_amount", "negative_refund_cleared", None),
+    ("Negative refund amount", "negative_refund_amount", "negative_refund_cleared", "refund_amount_negative_source_flag"),
     ("Return reason without return flag", "return_reason_without_return_flag", "return_reason_removed_from_nonreturn", "return_reason_without_return_flag"),
     ("Return date without return flag", "return_date_without_return_flag", "return_date_removed_from_nonreturn", "return_date_without_return_flag"),
     ("Session above 300 minutes", "session_duration_over_300", "session_over_300_flagged_not_dropped", "session_over_300_flag"),
@@ -430,6 +437,8 @@ validation = {
             == int(actions.get("discount_over_100_imputed", 0))
             and flag_counts.get("shipping_cost_negative_flag", 0)
             == int(actions.get("shipping_cost_negative_imputed", 0))
+            and flag_counts.get("refund_amount_negative_source_flag", 0)
+            == int(actions.get("negative_refund_cleared", 0))
             and flag_counts.get("delivery_date_before_transaction_flag", 0)
             == int(actions.get("delivery_before_transaction_cleared", 0))
             and flag_counts.get("return_date_invalid_flag", 0)
