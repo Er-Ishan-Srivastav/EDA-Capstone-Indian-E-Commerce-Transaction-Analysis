@@ -20,14 +20,14 @@
 - `data/processed/dataset_spec_audit.json` - actual source file bytes, row/column counts, duplicate IDs, null counts, numeric ranges, date ranges, categories, anomaly counts, and claim-by-claim comparison.
 - `data/processed/dataset_field_profile.csv` - field-level missingness, inferred type, numeric range and category previews.
 - `data/processed/dataset_description_claim_audit.csv` - each approximate claim from the dataset brief classified as MATCH or MISMATCH / REVIEW.
-- `data/processed/cleaning_profile.json` - raw data profile, category medians, raw anomaly counts, cleaning actions, policies, and derived-field definitions.
+- `data/processed/cleaning_profile.json` - raw data profile, category medians, raw anomaly counts, cleaning actions, policies, and derived-field definitions. The cleaned CSV also preserves `shipping_cost_source_value`, `gst_amount_source_value`, and `refund_amount_source_value` for source-value audits.
 - `data/processed/cleaning_decision_log.csv` - cleaning decisions with source counts, affected rows, actions and rationales.
 - `data/processed/raw_category_quality.csv` - category-level zero-GST, >₹50,000, and >₹500,000 price investigations.
 - `data/processed/data_quality_before_after.csv` - source-to-cleaned missingness comparison.
 - `data/processed/data_quality_outliers_before_after.csv` - raw anomaly counts, retained flags, repair/removal counts and remaining violations.
 - `data/processed/validation_report.json` - schema, key, arithmetic, chronology, range and quality-flag checks.
 - `data/analysis/business_question_coverage.csv` - implementation status and source-data limitation for all 44 questions in sections A–H.
-- `data/analysis/` - return timing/reasons, delivery/SLA proxies, payment cross-tabs, regional/category mix, repeat/loyalty/device, category-month trends, and supporting summary tables.
+- `data/analysis/` - return timing/reasons, delivery/SLA proxies, payment cross-tabs, regional/category mix, repeat/loyalty/device, category-month trends, SKU price outliers, original shipping-cost quality by category, and negative-shipping source records/return overlap.
 - `visualizations/` - charts grouped by analytical area.
 - `metrics.json` - current totals, tests, scenario estimates and explicit capability flags.
 - `recommendations.json` - prioritized actions with assumptions and impact labels.
