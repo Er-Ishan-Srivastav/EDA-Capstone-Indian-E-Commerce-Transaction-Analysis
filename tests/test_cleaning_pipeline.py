@@ -229,6 +229,7 @@ class CleaningPipelineTests(unittest.TestCase):
         # Invalid negative refunds preserve their source value and use the documented
         # full-refund fallback only because this row is marked as returned.
         self.assertAlmostEqual(float(by_id.loc["T8", "refund_amount_source_value"]), -25.0)
+        self.assertEqual(int(by_id.loc["T8", "refund_amount_negative_source_flag"]), 1)
         self.assertAlmostEqual(float(by_id.loc["T8", "refund_amount"]), 90.0)
         self.assertEqual(int(counters["negative_refund_cleared"]), 1)
         self.assertEqual(int(counters["refund_amount_missing_or_invalid_imputed"]), 2)
