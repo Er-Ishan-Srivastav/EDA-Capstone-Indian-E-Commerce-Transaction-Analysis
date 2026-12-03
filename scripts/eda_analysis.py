@@ -280,8 +280,8 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     yearly=df.assign(year=df.transaction_date.dt.year).groupby('year').agg(revenue=('revenue_incl_gst','sum'),transactions=('transaction_id','nunique')).reset_index()
     yearly['yoy_growth']=yearly.revenue.pct_change()
     month_season=df.assign(month_num=df.transaction_date.dt.month).groupby('month_num').revenue_incl_gst.agg(['sum','mean','count']).reset_index()
-    month_season['month_name']=pd.to_datetime(month_season.month_num,format='%m').dt.strftime('%b')
-    weekday=df.assign(day_type=np.where(df.transaction_date.dt.dayofweek>=5,'Weekend','Weekday')).groupby('day_type').agg(transactions=('transaction_id','nunique'),revenue=('revenue_incl_gst','sum'),aov=('revenue_incl_gst','mean')).reset_index()
+    month_season['month_name']=pd.to_datetime(month_season.month_num.astype('string').str.zfill(2),format='%m').dt.strftime('%b')
+    weekday=df.assign(day_type=np.where(df.transaction_date.dt.day_of_week>=5,'Weekend','Weekday')).groupby('day_type').agg(transactions=('transaction_id','nunique'),revenue=('revenue_incl_gst','sum'),aov=('revenue_incl_gst','mean')).reset_index()
     yearly_return=df.assign(year=df.transaction_date.dt.year).groupby('year').return_flag.mean().reset_index(name='return_rate')
     category_month_returns=(df.assign(year=df.transaction_date.dt.year,
                                        month_num=df.transaction_date.dt.month,
