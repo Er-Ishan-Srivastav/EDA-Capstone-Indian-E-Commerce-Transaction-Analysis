@@ -152,8 +152,12 @@ class Runner:
         code_cells = [cell for cell in nb.cells if cell.cell_type == "code"]
         if not code_cells:
             raise RuntimeError("Notebook has no executable code cells.")
-        old = os.environ.get("CAPSTONE_SKIP_PIPELINE")
+        # Give both the notebook kernel and its root-discovery cell an explicit
+        # repository location. The process cwd is also passed to execute() below.
+        old_skip = os.environ.get("CAPSTONE_SKIP_PIPELINE")
+        old_root = os.environ.get("CAPSTONE_REPO_ROOT")
         os.environ["CAPSTONE_SKIP_PIPELINE"] = "1"
+        os.environ["CAPSTONE_REPO_ROOT"] = str(ROOT)
         try:
             kernel_name = nb.metadata.get("kernelspec", {}).get("name", "python3")
             client = NotebookClient(
@@ -161,12 +165,16 @@ class Runner:
                 resources={"metadata": {"path": str(ROOT)}},
                 allow_errors=False
             )
-            result = client.execute()
+            result = client.execute(cwd=str(ROOT))
         finally:
-            if old is None:
+            if old_skip is None:
                 os.environ.pop("CAPSTONE_SKIP_PIPELINE", None)
             else:
-                os.environ["CAPSTONE_SKIP_PIPELINE"] = old
+                os.environ["CAPSTONE_SKIP_PIPELINE"] = old_skip
+            if old_root is None:
+                os.environ.pop("CAPSTONE_REPO_ROOT", None)
+            else:
+                os.environ["CAPSTONE_REPO_ROOT"] = old_root
 
         errors, executed, images, tables, output_count = [], 0, 0, 0, 0
         for number, cell in enumerate(result.cells):
@@ -295,11 +303,24 @@ class Runner:
                 summary["notebook_execution"]["code_cells_executed"],
                 summary["total_runtime_minutes"], summary["peak_process_tree_rss_mib"]
             )
-            print("\\nCAPSTONE PIPELINE: SUCCESS")
+            print("\nCAPSTONE PIPELINE: SUCCESS")
             print(json.dumps(summary, indent=2, ensure_ascii=False))
             return summary
         except Exception:
             self.logger.exception("PIPELINE FAILED")
+            # Preserve a diagnostic summary when the data/EDA stages completed
+            # but a later stage (for example notebook execution) failed.
+            summary_inputs = [
+                self.profile,
+                self.processed / "validation_report.json",
+                ROOT / "metrics.json",
+                ROOT / "recommendations.json",
+            ]
+            if all(path.is_file() for path in summary_inputs):
+                try:
+                    write_json(self.summary_path, self.make_summary("FAILED"))
+                except Exception:
+                    self.logger.exception("Could not write failure execution summary")
             raise
         finally:
             self.sampler.close()
@@ -326,7 +347,7 @@ def main(argv=None):
         runner.run()
         return 0
     except Exception as exc:
-        print(f"\\nCAPSTONE PIPELINE: FAILED\\n{exc}", file=sys.stderr)
+        print(f"\nCAPSTONE PIPELINE: FAILED\n{exc}", file=sys.stderr)
         return 1
 
 
