@@ -100,7 +100,10 @@ decision_log=pd.read_csv(ROOT/'data/processed/cleaning_decision_log.csv')
 outlier_dq=pd.read_csv(ROOT/'data/processed/data_quality_outliers_before_after.csv')
 category_quality=pd.read_csv(ROOT/'data/processed/raw_category_quality.csv')
 validation=json.load(open(ROOT/'data/processed/validation_report.json',encoding='utf-8'))
+price_over_50k_total=int(category_quality['product_price_over_50k_rows'].sum()) if 'product_price_over_50k_rows' in category_quality else 0
 price_over_500k_total=int(category_quality['product_price_over_500k_rows'].sum())
+coverage=pd.read_csv(ROOT/'data/analysis/business_question_coverage.csv')
+loyalty_user=pd.read_csv(ROOT/'data/analysis/loyalty_user_repeat_metrics.csv')
 
 # 1) DATA CLEANING / DATA QUALITY REPORT: three-page audit.
 st = [
@@ -183,18 +186,19 @@ st += [
     Spacer(1, 5),
     p("Category-level GST and price review", "H2x"),
 ]
-category_rows = [["Category", "Source rows", "Zero GST", "Inferred GST", ">₹500K price rows", "Review disposition"]]
+category_rows = [["Category", "Source rows", "Zero GST", "Inferred GST", ">₹50K price rows", ">₹500K price rows", "Review disposition"]]
 for _, r in category_quality.iterrows():
     category_rows.append([
         r["product_category"],
         f"{int(r['raw_rows']):,}",
         f"{int(r['zero_gst_rows']):,}",
         pct(r["inferred_gst_rate"], 0),
+        f"{int(r.get('product_price_over_50k_rows', 0)):,}",
         f"{int(r['product_price_over_500k_rows']):,}",
         r["high_price_review"],
     ])
 st += [
-    make_table(category_rows, widths=[27*mm, 22*mm, 19*mm, 20*mm, 24*mm, 41*mm]),
+    make_table(category_rows, widths=[22*mm, 18*mm, 16*mm, 17*mm, 20*mm, 21*mm, 34*mm]),
     Spacer(1, 5),
     p(
         f"Automated validation: {'PASS' if validation['all_checks_passed'] else 'REVIEW REQUIRED'}. "
@@ -206,7 +210,7 @@ st += [
     p(
         "GST rates are inferred from source-data ratios and are not independently validated against statutory tax rules. "
         "Negative shipping amounts are flagged and repaired because the dataset has no linked refund/adjustment identifier. "
-        "Sessions above 600 minutes are fraud-review indicators, not proof of bot activity. "
+        "Prices above ₹50,000 and ₹500,000 are separately flagged for review. Sessions above 300 and 600 minutes are retained with distinct review flags; neither duration proves bot activity. "
         "The source contains no promised delivery date/SLA, so contractual on-time delivery cannot be measured.",
         "Smallx"
     ),
@@ -264,6 +268,24 @@ for r in recs:
 st += [make_table(rec_rows,widths=[43*mm,82*mm,35*mm]),Spacer(1,7),
        p('Financial estimates are scenario calculations, not forecasts. The return scenario assumes a 10% reduction in the top category&#39;s recorded refund value; COD savings assume ₹50-₹100 cost avoided per converted order; the regional scenario assumes a 5% revenue uplift. Each requires operational validation.','Smallx'),
        p('Conclusion','H2x'),p('The strongest conclusion is that the actual dataset is more balanced than the challenge narrative suggests. Return rates, seller ratings, delivery durations, payment modes, and revenue shares exhibit little differentiation. The immediate priority is to validate source-system semantics (especially order status versus return flag), establish measurable delivery SLAs, improve completeness of payment/loyalty capture, and obtain cost data before claiming margin improvements.','Bodyx')]
+coverage_by_section = coverage.assign(section=coverage.question_id.str[0]).groupby('section').agg(
+    questions=('question_id','count'),
+    answered=('status',lambda s:s.str.startswith('Answered').sum()),
+    partially_measurable=('status',lambda s:s.str.contains('Partially|Scenario|Exploratory',regex=True).sum()),
+    not_measurable=('status',lambda s:s.eq('Not measurable').sum())
+).reset_index()
+coverage_rows = [['Section','Questions','Answered','Partial / scenario','Not measurable']]
+for _, r in coverage_by_section.iterrows():
+    coverage_rows.append([r['section'],int(r['questions']),int(r['answered']),
+                          int(r['partially_measurable']),int(r['not_measurable'])])
+st += [PageBreak(),p('6. Business-question coverage and measurement gaps','H1x'),
+       p('Every question in the project brief is represented in the analysis pipeline. Some are answered directly, some are partially measurable, and some are explicitly reported as unavailable because the source does not contain the necessary fields. The full register is exported as data/analysis/business_question_coverage.csv.','Bodyx'),
+       make_table(coverage_rows,widths=[30*mm,30*mm,35*mm,40*mm,35*mm]),
+       Spacer(1,7),
+       p('Key unavailable measures','H2x'),
+       p('Contractual on-time delivery requires a promised delivery date or SLA. Market penetration requires a population or addressable-market denominator. Gross profit requires cost of goods sold. Actual distance requires route or kilometre data. Festival attribution requires a festival/promotion calendar. Delay-root-cause and negative-shipping refund classification require carrier/adjustment linkage. The pipeline reports proxies where defensible and does not substitute those proxies for unavailable measures.','Smallx'),
+       p('Alternative revenue convention','H2x'),
+       p('The project default remains final_price × quantity plus GST calculated using the dataset-inferred category rate. A separate flat-18% comparison is exported because the problem statement explicitly specifies final_price × quantity × 1.18. These conventions are not silently mixed.','Smallx')]
 build_doc(REPORTS/'eda-report.pdf',st)
 
 # 3) ONE-PAGE EXECUTIVE SUMMARY.
@@ -271,7 +293,7 @@ st=[]
 st += [p('Executive Summary','CoverTitle2'),p('Indian E-Commerce Transaction Analysis | 2022-2024 | PG-DBDA Capstone','SubTitle2'),
         p(f'<b>2.0M</b> unique transactions | <b>{m["unique_customers"]:,}</b> customers | <b>{money(m["revenue_incl_gst_total"])}</b> revenue incl. GST | <b>{pct(m["return_rate"],2)}</b> return rate','Calloutx'),
         p('What the data says','H1x'),
-        p('The actual source file does not reproduce several assumptions in the assignment brief. Category and state return rates are nearly uniform; payment modes are almost evenly distributed; Maharashtra and Delhi together account for only 27.0% of revenue; and 2022-2024 revenue is essentially flat. The main data risks are 30,000 duplicate transaction IDs, 16.7% missing payment modes, 33.4% missing loyalty values, and 660,212 conflicts between order_status and return_flag in raw rows.','Bodyx')]
+        p(f'The actual source profile is compared with the brief in dataset_description_claim_audit.csv. The top two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)} of category-GST revenue. Current row counts and source anomalies are read from the regenerated cleaning profile, not hardcoded challenge assumptions. Order_status/return_flag disagreements total {int(rawanom.get("return_status_flag_conflicts",0)):,} raw rows.','Bodyx')]
 rows=[['Priority action','Business case','Scenario impact']]
 for r in recs:
     if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided refund value'
