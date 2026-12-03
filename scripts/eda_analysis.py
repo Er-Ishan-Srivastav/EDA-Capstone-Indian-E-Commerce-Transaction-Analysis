@@ -267,6 +267,19 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
                                  revenue=('revenue_incl_gst','sum'))
                             .reset_index()
                             .sort_values(['product_category','year','month_num']))
+    clothing_rows = df.loc[df.product_category.astype('string').str.casefold().eq('clothing')]
+    clothing_subcategory_month_returns = (
+        clothing_rows.assign(year=clothing_rows.transaction_date.dt.year,
+                             month_num=clothing_rows.transaction_date.dt.month,
+                             month=clothing_rows.transaction_date.dt.to_period('M').astype(str))
+        .groupby(['sub_category','year','month_num','month'],observed=True)
+        .agg(transactions=('transaction_id','nunique'),
+             returns=('return_flag','sum'),
+             return_rate=('return_flag','mean'),
+             revenue=('revenue_incl_gst','sum'))
+        .reset_index()
+        .sort_values(['sub_category','year','month_num'])
+    )
 
     # Outlier and data-quality checks on the cleaned data, preserving source flags.
     anomaly={
@@ -380,7 +393,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
       ('G2','Seasonal peaks / named festivals','Partially measurable','Calendar-month seasonality available; no festival or promotion calendar'),
       ('G3','Weekend vs weekday effect','Answered','Transaction count, revenue and AOV'),
       ('G4','Year-over-year growth','Answered','yearly_performance.csv'),
-      ('G5','Return seasonality / winter clothing returns','Partially measurable','Category-month returns available; no product season tag or winter-clothing taxonomy'),
+      ('G5','Return seasonality / winter clothing returns','Partially measurable','Category and Clothing subcategory × month returns available; no explicit winter-product tag or season taxonomy'),
       ('H1','₹50K+ and ₹500K+ product prices','Partially measurable','Transaction-row thresholds and unique product_id breakdown; product names/catalog still needed to verify realism'),
       ('H2','Deliveries over 30 days and reasons','Partially measurable','Counts by state/category; no carrier, route exception or delay-reason field'),
       ('H3','Sessions over 5h and 10h','Partially measurable','Both thresholds counted; duration alone cannot prove bot traffic'),
@@ -411,6 +424,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'device_by_segment.csv':device,'customer_order_frequency.csv':order_frequency,
         'monthly_revenue.csv':monthly_rev,'yearly_performance.csv':yearly,
         'seasonality_by_month.csv':month_season,'category_month_return_seasonality.csv':category_month_returns,
+        'clothing_subcategory_month_returns.csv':clothing_subcategory_month_returns,
         'weekday_weekend.csv':weekday,'yearly_return_rate.csv':yearly_return,
     }
     for name,tab in table_map.items(): save_csv(tab, tables/name)
