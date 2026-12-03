@@ -12,6 +12,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+try:
+    from .date_utils import parse_mixed_date
+except ImportError:  # Direct execution: python scripts/data_cleaning.py
+    from date_utils import parse_mixed_date
+
 STATE_MAP = {
     "MH": "Maharashtra", "MAHARASHTRA": "Maharashtra",
     "DL": "Delhi", "DELHI": "Delhi", "NCT OF DELHI": "Delhi",
@@ -48,21 +53,6 @@ NUMERIC_COLS = ["user_id", "product_price", "discount_percent", "final_price", "
 
 def _strip_text(s: pd.Series) -> pd.Series:
     return s.astype("string").str.strip().replace({"": pd.NA, "nan": pd.NA, "None": pd.NA})
-
-
-def parse_mixed_date(series: pd.Series) -> pd.Series:
-    """Parse ISO and common day-first date strings without changing ISO dates."""
-    s = _strip_text(series)
-    out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
-    # Fast path for ISO 8601 (the supplied file is overwhelmingly ISO);
-    # retain a robust fallback for the mixed formats listed in the brief.
-    iso = s.str.match(r"^\d{4}-\d{1,2}-\d{1,2}", na=False)
-    if iso.any():
-        out.loc[iso] = pd.to_datetime(s.loc[iso], errors="coerce", format="ISO8601")
-    rest = s.notna() & ~iso
-    if rest.any():
-        out.loc[rest] = pd.to_datetime(s.loc[rest], errors="coerce", format="mixed", dayfirst=True)
-    return out
 
 
 def _norm_title(s: pd.Series) -> pd.Series:
@@ -140,6 +130,10 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
         raw_anomalies["delivery_before_transaction"] += int(
             (parse_mixed_date(chunk["delivery_date"]) <
              parse_mixed_date(chunk["transaction_date"])).sum())
+        raw_anomalies["return_before_transaction"] += int(
+            (parse_mixed_date(chunk["return_date"]) <
+             parse_mixed_date(chunk["transaction_date"])).sum()
+        )
         raw_anomalies["delivery_date_missing"] += int(chunk["delivery_date"].isna().sum())
         raw_anomalies["return_reason_without_return_flag"] += int(
             (chunk["return_reason"].notna() & return_binary.eq(0)).sum()
@@ -541,6 +535,18 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          actions.get("return_date_removed_from_nonreturn", 0),
          "Clear return_date and persist return_date_without_return_flag.",
          "Return metadata must not describe a transaction that is not marked as returned."),
+        ("Phase 3", "return_date", "Return date earlier than transaction date",
+         actions.get("return_before_transaction_cleared", 0),
+         "Clear the invalid return_date and retain return_date_invalid_flag=1; keep the transaction.",
+         "A return cannot precede the transaction; clearing the timestamp prevents invalid return-lead calculations without discarding the transaction."),
+        ("Phase 3", "refund_amount", "Negative source refund amount",
+         actions.get("negative_refund_cleared", 0),
+         "Preserve the original amount in refund_amount_source_value, clear the negative analytical value, and classify it as invalid for refund aggregation.",
+         "A negative refund is not a valid positive refund amount; retaining the source value preserves the evidence for audit."),
+        ("Phase 3", "refund_amount", "Missing or invalid refund amount on returned transaction",
+         actions.get("refund_amount_missing_or_invalid_imputed", 0),
+         "For return_flag=1 only, replace a missing/negative refund amount with final_price × quantity; keep non-return refund_amount missing.",
+         "The source describes refunds as return-linked sale amounts. This is an explicit full-refund assumption, not a verified settlement amount; the original source value remains available for review."),
         ("Phase 3", "delivery_days", "Stored duration inconsistent with dates",
          actions.get("delivery_days_mismatch_recalculated", 0),
          "Recalculate delivery_days from delivery_date minus transaction_date; retain null when delivery date is missing.",
@@ -648,6 +654,8 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
             "Rating imputation uses category + relevant state when at least 30 valid observations exist; otherwise category median, then global median.",
             "Negative discounts are treated as invalid percentages, not assumed surcharges; the source has no surcharge semantic field.",
             "Original shipping_cost, GST and refund_amount values are retained in separate *_source_value audit columns before any repair/recalculation.",
+            "Negative refund_amount values are cleared from the analytical field but retained in refund_amount_source_value; if the transaction is marked returned, final_price × quantity is used as an explicitly assumed full-refund fallback when the amount is missing or invalid.",
+            "Negative return-date chronology is cleared and flagged; the original transaction is retained.",
             "Negative shipping values may be refunds or adjustments, but no linkage field proves that interpretation; use the preserved amount and return overlap for investigation, not definitive classification.",
             "Prices above ₹50,000 and sessions above 300 minutes are review thresholds; values are retained rather than deleted.",
             "Negative product_price rows are dropped. Negative source final_price values are not dropped before discount repair; final_price is recomputed and only a negative recalculated result is dropped. Extreme positive prices are retained and flagged for category/SKU validation.",
