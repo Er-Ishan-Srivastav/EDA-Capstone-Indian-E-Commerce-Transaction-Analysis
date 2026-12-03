@@ -214,7 +214,7 @@ class Runner:
             "python_version": platform.python_version(),
             "platform": platform.platform(),
             "input": self.input_info,
-            "raw_rows": profile.get("rows_read_raw"),
+            "raw_rows": profile.get("row_count_raw"),
             "cleaned_rows": profile.get("rows_written_cleaned"),
             "duplicate_transaction_ids_removed": profile.get("duplicate_transaction_ids_removed"),
             "unique_customers": metrics.get("unique_customers"),
@@ -233,7 +233,7 @@ class Runner:
             "total_runtime_seconds": elapsed,
             "total_runtime_minutes": round(elapsed / 60, 2),
             "peak_process_tree_rss_mib": self.sampler.peak_mib,
-            "execution_log": str(self.log_path.relative_to(ROOT)),
+            "execution_log": str(self.log_path),
             "final_deliverables_check": "PASS" if status == "SUCCESS" else "PENDING"
         }
 
