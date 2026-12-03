@@ -191,7 +191,9 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
             "product_price_over_500k_rows": int(price_over_500k_counts.get(category, 0)),
             "high_price_review": (
                 "Retain as category-plausible; validate SKU-level evidence"
-                if category == "Furniture" else
+                if category == "Furniture" and price_over_500k_counts.get(category, 0) else
+                "High-risk category mismatch; verify SKU, units, and source price before use"
+                if category == "Clothing" and price_over_500k_counts.get(category, 0) else
                 "Flag for manual review; do not auto-delete"
                 if price_over_500k_counts.get(category, 0) else
                 "No >₹500,000 source-price records"
