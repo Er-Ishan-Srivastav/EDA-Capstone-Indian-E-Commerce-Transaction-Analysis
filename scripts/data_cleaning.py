@@ -284,6 +284,9 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     df["discount_negative_flag"] = df["discount_percent"].lt(0).astype("int8")
     df["discount_over_100_flag"] = df["discount_percent"].gt(100).astype("int8")
     df["shipping_cost_negative_flag"] = df["shipping_cost"].lt(0).astype("int8")
+    df["refund_amount_negative_source_flag"] = (
+        df["refund_amount_source_value"].lt(0).astype("int8")
+    )
     df["gst_zero_source_flag"] = df["gst_amount"].eq(0).astype("int8")
     df["gst_negative_source_flag"] = df["gst_amount"].lt(0).astype("int8")
     df["product_price_over_50k_flag"] = df["product_price"].gt(50_000).astype("int8")
