@@ -37,6 +37,10 @@ required_files = [
     "metrics.json",
     "data/analysis/business_question_coverage.csv",
     "data/processed/validation_report.json",
+    "data/processed/cleaning_profile.json",
+    "data/processed/dataset_spec_audit.json",
+    "data/processed/dataset_description_claim_audit.csv",
+    "data/processed/dataset_field_profile.csv",
     "data/processed/cleaning_decision_log.csv",
     "data/processed/data_quality_before_after.csv",
     "data/processed/data_quality_outliers_before_after.csv",
@@ -110,6 +114,39 @@ if validation_path.is_file():
         record("Cleaned-data validation: all checks", False, str(exc))
 else:
     record("Cleaned-data validation: all checks", False, "validation_report.json is missing")
+
+# Raw audit and cleaner must agree on chronology counts because both use date_utils.py.
+audit_path = ROOT / "data/processed/dataset_spec_audit.json"
+profile_path = ROOT / "data/processed/cleaning_profile.json"
+if audit_path.is_file() and profile_path.is_file():
+    try:
+        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        audit_anomalies = audit.get("raw_anomalies", {})
+        profile_anomalies = profile.get("raw_anomalies", {})
+        date_keys = ["delivery_before_transaction", "return_date_before_transaction"]
+        comparisons = {
+            key: (
+                audit_anomalies.get(key),
+                profile_anomalies.get(key),
+                audit_anomalies.get(key) == profile_anomalies.get(key)
+            )
+            for key in date_keys
+        }
+        dates_match = all(
+            value[0] is not None and value[1] is not None and value[2]
+            for value in comparisons.values()
+        )
+        details = "; ".join(
+            f"{key}: audit={values[0]}, cleaner={values[1]}"
+            for key, values in comparisons.items()
+        )
+        record("Raw date chronology: audit/cleaner counts agree", dates_match, details)
+    except (OSError, json.JSONDecodeError, AttributeError) as exc:
+        record("Raw date chronology: audit/cleaner counts agree", False, str(exc))
+else:
+    record("Raw date chronology: audit/cleaner counts agree", False,
+           "raw dataset audit or cleaning profile is missing")
 
 # Notebook structure: valid JSON, narrative cells, executable stages, no saved outputs.
 notebook_path = ROOT / "notebooks/capstone-eda.ipynb"
