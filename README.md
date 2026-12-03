@@ -7,7 +7,9 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 - Auditable, chunk-based cleaning of the supplied multi-million-row source file; exact row count is recorded by the run.
 - A deduplicated, validated cleaned export retaining the 30 source columns plus derived metrics and row-level data-quality flags. Final row count is recorded in cleaning_profile.json.
 - A mapped implementation for all 44 business questions across sections A–H, including explicit "not measurable" decisions where the source lacks required fields.
-- Statistical tests, chart exports, expanded state/category/customer/time-series tables, scenario-based financial estimates, and three PDF reports.
+- Five actionable, quantified recommendation scenarios with clearly stated assumptions and a top-three executive-summary shortlist.
+- Statistical tests, 13 chart exports, expanded state/category/customer/time-series tables, scenario-based financial estimates, and three PDF reports.
+- Regional revenue and AOV use the assignment's exact `final_price × quantity × 1.18` formula; inferred category-GST measures are retained separately for comparison.
 - A separate raw-dataset specification audit that checks the actual CSV's byte size, schema, row count, missingness, duplicate IDs, numeric ranges, date ranges, and anomaly counts.
 
 ## Repository layout
@@ -39,6 +41,7 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 ├── tests/
 │   └── test_cleaning_pipeline.py
 ├── scripts/
+│   ├── date_utils.py
 │   ├── audit_dataset_spec.py
 │   ├── data_cleaning.py
 │   ├── eda_analysis.py
