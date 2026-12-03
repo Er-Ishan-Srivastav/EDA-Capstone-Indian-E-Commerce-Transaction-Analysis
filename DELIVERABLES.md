@@ -73,6 +73,7 @@ The repository contains the required folders and supporting files:
 │   ├── eda-report.pdf
 │   └── executive-summary.pdf
 ├── scripts/
+│   ├── check_deliverables.py
 │   ├── audit_dataset_spec.py
 │   ├── data_cleaning.py
 │   ├── validate_outputs.py
@@ -95,6 +96,7 @@ python scripts/data_cleaning.py --input data/raw/ecommerce-transactions-raw.csv 
 python scripts/validate_outputs.py
 python scripts/eda_analysis.py --cleaned data/processed/ecommerce-transactions-cleaned.csv --profile data/processed/cleaning_profile.json --outdir .
 python scripts/build_reports.py
+python scripts/check_deliverables.py
 ```
 
 Alternatively, open `notebooks/capstone-eda.ipynb` in JupyterLab and run all cells. The notebook executes the same ordered pipeline by default. Set `RUN_PIPELINE = False` only when inspecting already-generated outputs.
