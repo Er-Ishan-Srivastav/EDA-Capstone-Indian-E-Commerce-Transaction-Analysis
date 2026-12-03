@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.pipeline_runner import check_input, resolve, ROOT
+from scripts.pipeline_runner import check_input, resolve, safe_console_text, ROOT
 
 
 class PipelineRunnerTests(unittest.TestCase):
@@ -35,6 +35,10 @@ class PipelineRunnerTests(unittest.TestCase):
             source.write_text("transaction_id,user_id,product_price\nTX-1,100,50\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Missing required columns"):
                 check_input(source)
+
+    def test_legacy_windows_console_escapes_unrepresentable_unicode(self):
+        rendered = safe_console_text("Estimated impact: ₹1,25,000", encoding="cp1252")
+        self.assertEqual(rendered, r"Estimated impact: \\u20b91,25,000")
 
     def test_relative_paths_resolve_from_repository_root(self):
         self.assertEqual(resolve(ROOT, "config/pipeline.json"), ROOT / "config" / "pipeline.json")
