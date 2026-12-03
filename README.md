@@ -5,7 +5,7 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 ## Project outcomes
 
 - Auditable, chunk-based cleaning of the 2,030,000-row source file.
-- A deduplicated cleaned output containing 2,000,000 transactions, the original 30 columns, and five documented analytical fields.
+- A deduplicated, validated cleaned export retaining the 30 source columns plus derived metrics and row-level data-quality flags. Final row count is recorded in cleaning_profile.json.
 - Analysis across returns, delivery, payment methods, regional performance, product categories, customer value, seasonality, and anomalies.
 - Statistical tests, 13 visualizations, 24 analytical summary tables, scenario-based financial estimates, and three PDF reports.
 
@@ -25,6 +25,9 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 │   │   ├── ecommerce-transactions-cleaned.csv
 │   │   ├── cleaning_profile.json
 │   │   ├── data_quality_before_after.csv
+│   │   ├── data_quality_outliers_before_after.csv
+│   │   ├── cleaning_decision_log.csv
+│   │   ├── raw_category_quality.csv
 │   │   └── validation_report.json
 │   └── analysis/                    # 24 group-by summaries exported by EDA
 ├── notebooks/
@@ -87,18 +90,23 @@ Open `notebooks/capstone-eda.ipynb` for the narrative walkthrough and selected r
 
 ## Data handling decisions that affect interpretation
 
-1. **Deduplication:** `transaction_id` is the primary key; the first occurrence is retained.
-2. **Return label:** `return_flag` is the analysis label. In the source, `order_status == 'Returned'` conflicts with `return_flag` in 660,212 rows before deduplication, while the return reason/date fields align with `return_flag`. The status field is therefore not used to overwrite the flag.
-3. **Missing payment and loyalty values:** these are represented as `Unknown`, rather than imputed to a most common class.
-4. **Price reconciliation:** invalid discounts outside 0-100% are replaced with the valid category median, and `final_price` is recalculated as `product_price * (1 - discount_percent / 100)`.
-5. **GST:** category rates are inferred from the median valid `gst_amount / (final_price * quantity)` ratio in the supplied data (5%, 12%, or 18%). This is a dataset-derived cleaning rule, not external tax advice.
-6. **Delivery:** delivery dates before transaction dates are cleared and `delivery_days` is recomputed. No promised delivery date or SLA is provided, so `delivery_within_7d_proxy` is an explicitly illustrative proxy, not a measured contractual on-time rate.
-7. **Profitability:** there is no `cost_of_goods` field. True gross profit or profit margin cannot be calculated; reports show merchandise value, tax, shipping, and a pre-COGS fulfilment contribution proxy separately.
-8. **Scenario estimates:** COD savings and business uplift scenarios are assumption-based estimates. They are not forecasts or realized savings.
-
+1. **Deduplication:** transaction_id is the transaction key; the first non-null occurrence is retained. Duplicate counts are recorded in the cleaning profile.
+2. **Missing delivery dates:** rows are retained with delivery_date_missing_flag=1. A missing delivery timestamp is not automatically classified as an undelivered order because the source does not distinguish non-delivery from a missing event timestamp.
+3. **Missing ratings:** seller_rating uses product-category + seller-state median when at least 30 valid observations exist; customer_rating uses product-category + buyer-state median. Smaller groups fall back to category median, then global median. Values outside [1,5] are treated as invalid and re-imputed.
+4. **Missing payment mode:** retained as Unknown; mode imputation is avoided because it would manufacture payment choices and distort payment-share analysis.
+5. **Types and labels:** mixed ISO/day-first date formats are parsed to datetime. All string columns are trimmed. Business categories and labels use Title Case; states are normalized to canonical names. return_flag and has_reviews are int8 0/1; loyalty is Yes/No/Unknown.
+6. **Delivery chronology:** delivery dates earlier than transaction dates are cleared, but transactions are retained and delivery_date_before_transaction_flag records the issue. delivery_days is recomputed from the two dates.
+7. **Prices and discounts:** discounts outside 0–100% are flagged and replaced with valid category medians. Negative discounts are not interpreted as surcharges because no surcharge field exists. final_price is recalculated as product_price * (1 - discount_percent / 100). Rows with negative source product_price or final_price are dropped and counted; zero/missing product prices are repaired from category median.
+8. **Return metadata:** return_reason and return_date values on transactions where return_flag=0 are cleared, with source-conflict flags retained. Missing return metadata for returned transactions is not fabricated.
+9. **Shipping anomalies:** negative shipping values are flagged and repaired with category medians for fulfilment-cost analysis. Because no linked refund/adjustment identifier exists, a negative amount is not assumed to be a refund.
+10. **Session durations:** values above 600 minutes are retained with session_over_600_flag for fraud/bot review. They are not treated as proof of fraudulent activity.
+11. **GST:** zero and negative source amounts are flagged and the category-level counts are exported. GST is recalculated using category rates inferred from valid source-data ratios (5%, 12%, or 18%); these are dataset-inferred, not independently validated statutory rates.
+12. **Extreme prices:** prices above ₹500,000 are retained with product_price_over_500k_flag and included in a category-level review. Furniture values can be category-plausible; all flagged SKUs require product-level validation rather than automatic deletion.
+13. **Return label:** return_flag is the analysis label. In the source, order_status == 'Returned' conflicts with return_flag in 660,212 rows before deduplication, while return reason/date fields align with return_flag. The status field is therefore not used to overwrite the flag.
+14. **Limitations:** there is no promised_delivery_date/SLA field, so contractual on-time delivery cannot be measured. There is no cost_of_goods field, so true gross profit or margin cannot be calculated.
 ## Validation
 
-The cleaning profile records source row count, missingness, raw anomalies, duplicate counts, per-column transformations, and the number of rows written. `validation_report.json` records the final structural and arithmetic checks; `data_quality_before_after.csv` compares raw and cleaned missingness. The analysis outputs include `metrics.json`, `recommendations.json`, statistical test results, and supporting group-by tables under `data/analysis/`.
+The cleaning profile records source row count, missingness, raw anomalies, duplicate counts, rating medians, category-level GST/price investigations, row counts, and cleaning actions. cleaning_decision_log.csv records every Phase 1–4 decision with original rows, affected rows, action, rationale, and final cleaned row count. raw_category_quality.csv breaks down zero-GST and >₹500,000 product-price observations by category. data_quality_before_after.csv compares raw and cleaned missingness; data_quality_outliers_before_after.csv compares anomaly counts, retained flags, repairs, and post-cleaning violations. validation_report.json records schema, uniqueness, numeric, chronology, return-metadata, flag, and reconciliation checks. The analysis outputs include metrics.json, recommendations.json, statistical test results, and supporting group-by tables under data/analysis/.
 
 ## Data privacy and version control
 
