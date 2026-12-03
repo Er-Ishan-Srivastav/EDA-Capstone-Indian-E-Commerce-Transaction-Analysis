@@ -145,12 +145,20 @@ class CleaningPipelineTests(unittest.TestCase):
                 product_price=-10,
                 final_price=-10,
             ),
+            # This reproduces the raw-data defect: a 120% discount makes
+            # source final_price negative, but the base product price is valid.
+            make_row(
+                "T6",
+                product_price=2500,
+                discount_percent=120,
+                final_price=-500,
+            ),
         ]
         source = pd.DataFrame(rows)
         counters = Counter()
         cleaned = clean_chunk(source, reference_medians(), counters)
 
-        self.assertEqual(set(cleaned["transaction_id"]), {"T1", "T2", "T3", "T4"})
+        self.assertEqual(set(cleaned["transaction_id"]), {"T1", "T2", "T3", "T4", "T6"})
         by_id = cleaned.set_index("transaction_id")
 
         # Missing delivery timestamps are retained, not assumed to be undelivered.
@@ -191,8 +199,16 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertEqual(int(by_id.loc["T3", "session_over_600_flag"]), 1)
         self.assertEqual(int(by_id.loc["T4", "product_price_over_500k_flag"]), 1)
 
-        # Negative source price rows are dropped, not imputed.
+        # Negative product-price rows are dropped.
         self.assertEqual(counters["negative_product_price_rows_dropped"], 1)
+
+        # Negative source final_price caused by a >100% discount is repaired.
+        self.assertEqual(int(by_id.loc["T6", "final_price_negative_source_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T6", "discount_over_100_flag"]), 1)
+        self.assertAlmostEqual(float(by_id.loc["T6", "discount_percent"]), 10.0)
+        self.assertAlmostEqual(float(by_id.loc["T6", "final_price"]), 2250.0)
+        self.assertEqual(counters["negative_final_price_source_repaired"], 1)
+        self.assertEqual(counters["negative_final_price_after_recalculation_dropped"], 0)
 
 
 if __name__ == "__main__":
