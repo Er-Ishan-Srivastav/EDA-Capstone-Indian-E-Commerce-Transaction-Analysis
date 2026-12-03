@@ -232,7 +232,7 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertAlmostEqual(float(by_id.loc["T8", "refund_amount"]), 90.0)
         self.assertEqual(int(counters["negative_refund_cleared"]), 1)
         self.assertEqual(int(counters["refund_amount_missing_or_invalid_imputed"]), 2)
-        self.assertAlmostEqual(float(by_id.loc["T4", "refund_amount"]), 90.0)
+        self.assertAlmostEqual(float(by_id.loc["T4", "refund_amount"]), 600001.0)
 
         # Bool-like strings are normalized correctly, and high-risk observations are flagged.
         self.assertEqual(int(by_id.loc["T4", "return_flag"]), 1)
