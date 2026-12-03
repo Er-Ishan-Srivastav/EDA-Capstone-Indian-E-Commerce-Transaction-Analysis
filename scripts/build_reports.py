@@ -146,7 +146,13 @@ st += [
 decision_rows = [["Phase / field", "Affected rows", "Applied action and rationale"]]
 for _, r in decision_log.iterrows():
     field = f"<b>{r['stage']} — {r['field']}</b><br/>{r['issue']}"
-    action = f"{r['action']}<br/><i>Rationale:</i> {r['rationale']}"
+    action_text = str(r["action"])
+    rationale_text = str(r["rationale"])
+    if len(action_text) > 105:
+        action_text = action_text[:102] + "..."
+    if len(rationale_text) > 72:
+        rationale_text = rationale_text[:69] + "..."
+    action = f"{action_text}<br/><i>Why:</i> {rationale_text}"
     decision_rows.append([field, f"{int(r['affected_rows']):,}", action])
 st += [
     make_table(decision_rows, widths=[43*mm, 24*mm, 105*mm]),
