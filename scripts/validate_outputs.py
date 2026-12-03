@@ -41,6 +41,7 @@ negative_final_price = 0
 negative_gst = 0
 negative_shipping = 0
 zero_gst = 0
+zero_gst_on_positive_taxable_base = 0
 delivery_before_transaction = 0
 return_reason_on_nonreturn = 0
 return_date_on_nonreturn = 0
@@ -88,6 +89,7 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     negative_gst += int(gst.lt(0).sum())
     negative_shipping += int(ship.lt(0).sum())
     zero_gst += int(gst.eq(0).sum())
+    zero_gst_on_positive_taxable_base += int((gst.eq(0) & (final_price * qty).gt(0)).sum())
 
     expected_final = price * (1 - discount / 100)
     price_diff = (final_price - expected_final).abs()
@@ -211,6 +213,7 @@ validation = {
     "negative_final_price_rows": negative_final_price,
     "negative_gst_rows_after_cleaning": negative_gst,
     "zero_gst_rows_after_cleaning": zero_gst,
+    "zero_gst_on_positive_taxable_base_after_cleaning": zero_gst_on_positive_taxable_base,
     "negative_shipping_rows_after_cleaning": negative_shipping,
     "delivery_before_transaction_rows": delivery_before_transaction,
     "return_reason_on_nonreturn_rows": return_reason_on_nonreturn,
@@ -236,7 +239,7 @@ validation = {
         "no_negative_product_price": negative_product_price == 0,
         "no_negative_final_price": negative_final_price == 0,
         "no_negative_gst": negative_gst == 0,
-        "no_zero_gst_after_recalculation": zero_gst == 0,
+        "no_zero_gst_on_positive_taxable_base": zero_gst_on_positive_taxable_base == 0,
         "no_negative_shipping_after_repair": negative_shipping == 0,
         "no_delivery_before_transaction": delivery_before_transaction == 0,
         "return_reason_absent_on_nonreturns": return_reason_on_nonreturn == 0,
