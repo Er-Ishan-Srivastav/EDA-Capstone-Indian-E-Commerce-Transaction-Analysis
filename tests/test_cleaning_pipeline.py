@@ -165,7 +165,7 @@ class CleaningPipelineTests(unittest.TestCase):
         counters = Counter()
         cleaned = clean_chunk(source, reference_medians(), counters)
 
-        self.assertEqual(set(cleaned["transaction_id"]), {"T1", "T2", "T3", "T4", "T6"})
+        self.assertEqual(set(cleaned["transaction_id"]), {"T1", "T2", "T3", "T4", "T6", "T7"})
         by_id = cleaned.set_index("transaction_id")
 
         # Missing delivery timestamps are retained, not assumed to be undelivered.
