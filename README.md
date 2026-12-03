@@ -32,6 +32,8 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 │   └── analysis/                    # 24 group-by summaries exported by EDA
 ├── notebooks/
 │   └── capstone-eda.ipynb
+├── tests/
+│   └── test_cleaning_pipeline.py
 ├── scripts/
 │   ├── data_cleaning.py
 │   ├── eda_analysis.py
@@ -60,6 +62,12 @@ python -m pip install -r requirements.txt
 ```
 
 Place the original CSV at `data/raw/ecommerce-transactions-raw.csv`. The input file is not committed because it is large and was provided separately.
+
+Run the regression tests for the cleaning rules:
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 Run the cleaning pipeline:
 
