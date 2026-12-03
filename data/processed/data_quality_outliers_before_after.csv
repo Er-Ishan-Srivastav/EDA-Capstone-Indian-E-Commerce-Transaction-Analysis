@@ -7,6 +7,8 @@ Negative shipping cost,10165,10003,10003,0.0,Repaired; source anomaly flag retai
 Zero source GST,0,0,0,0.0,Repaired; source anomaly flag retained
 Negative source GST,92048,90718,90718,0.0,Repaired; source anomaly flag retained
 Delivery before transaction,32714,32210,32210,0.0,Repaired; source anomaly flag retained
+Return date before transaction,0,0,0,0.0,Repaired; source anomaly flag retained
+Negative refund amount,13914,13708,13708,0.0,Repaired; source anomaly flag retained
 Return reason without return flag,0,0,0,0.0,Repaired; source anomaly flag retained
 Return date without return flag,0,0,0,0.0,Repaired; source anomaly flag retained
 Session above 300 minutes,0,0,0,,Removed from cleaned transactions

@@ -157,13 +157,13 @@
     },
     "delivery_date": {
       "min": "2021-12-30",
-      "max": "2025-12-01",
+      "max": "2025-01-15",
       "nonempty": 1624125,
       "parse_failures": 0
     },
     "return_date": {
-      "min": "2022-01-02",
-      "max": "2025-12-01",
+      "min": "2022-01-04",
+      "max": "2025-01-30",
       "nonempty": 304983,
       "parse_failures": 0
     }
@@ -339,7 +339,7 @@
     "shipping_negative": 10165,
     "shipping_over_500": 0,
     "shipping_zero_when_order_value_under_500": 252888,
-    "delivery_days_formula_mismatch_gt_0_01": 1031782,
+    "delivery_days_formula_mismatch_gt_0_01": 32714,
     "refund_negative": 13914,
     "refund_mismatch_gt_0_01_on_returns": 0,
     "delivery_days_negative": 0,
@@ -351,8 +351,8 @@
     "session_over_1200": 0,
     "order_status_return_flag_conflicts": 660212,
     "return_reason_present_on_nonreturn": 0,
-    "return_date_before_transaction": 92201,
-    "delivery_before_transaction": 524084,
+    "return_date_before_transaction": 0,
+    "delivery_before_transaction": 32714,
     "delivery_date_missing": 405875,
     "delivery_date_parse_failures": 0
   },
@@ -590,14 +590,14 @@
     {
       "description_claim": "Delivery before transaction ~40K",
       "observed_field": "delivery_before_transaction",
-      "observed_value": 524084,
+      "observed_value": 32714,
       "expected_or_tolerance": "30K-50K expected",
-      "status": "MISMATCH / REVIEW"
+      "status": "MATCH"
     },
     {
       "description_claim": "Delivery days recompute from timestamps",
       "observed_field": "delivery_days_formula_mismatch_gt_0_01",
-      "observed_value": 1031782,
+      "observed_value": 32714,
       "expected_or_tolerance": "Mismatch count reported",
       "status": "MATCH"
     },

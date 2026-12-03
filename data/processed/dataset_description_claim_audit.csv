@@ -26,8 +26,8 @@ Return flag NULLs ~1%,return_flag missing %,0.0,0.5%-1.5% expected,MISMATCH / RE
 Transaction date range 2022-01-01 to 2024-12-31,transaction_date range,2022-01-01 to 2024-12-31,Exact range claimed,MATCH
 Delivery dates missing ~20%,delivery_date missing %,19.993842364532018,15%-25% expected,MATCH
 Delivery days NULLs ~20%,delivery_days missing %,19.993842364532018,15%-25% expected,MATCH
-Delivery before transaction ~40K,delivery_before_transaction,524084,30K-50K expected,MISMATCH / REVIEW
-Delivery days recompute from timestamps,delivery_days_formula_mismatch_gt_0_01,1031782,Mismatch count reported,MATCH
+Delivery before transaction ~40K,delivery_before_transaction,32714,30K-50K expected,MATCH
+Delivery days recompute from timestamps,delivery_days_formula_mismatch_gt_0_01,32714,Mismatch count reported,MATCH
 Seller/customer rating NULLs ~10%,seller/customer rating missing %,"(10.020344827586207, 10.020344827586207)",Each 8%-12% expected,MATCH
 Customer segment NULLs ~2%,customer_segment missing %,0.0,1%-3% expected,MISMATCH / REVIEW
 Buyer state NULLs ~1%,buyer_state missing %,0.0,0.5%-1.5% expected,MISMATCH / REVIEW

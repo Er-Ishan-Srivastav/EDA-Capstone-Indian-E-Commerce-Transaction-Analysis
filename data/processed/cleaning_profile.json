@@ -44,6 +44,7 @@
     "shipping_cost_over_500": 0,
     "negative_refund_amount": 13914,
     "delivery_before_transaction": 32714,
+    "return_date_before_transaction": 0,
     "delivery_date_missing": 405875,
     "return_reason_without_return_flag": 0,
     "return_date_without_return_flag": 0,
@@ -725,6 +726,8 @@
     "Rating imputation uses category + relevant state when at least 30 valid observations exist; otherwise category median, then global median.",
     "Negative discounts are treated as invalid percentages, not assumed surcharges; the source has no surcharge semantic field.",
     "Original shipping_cost, GST and refund_amount values are retained in separate *_source_value audit columns before any repair/recalculation.",
+    "Negative refund_amount values are cleared from the analytical field but retained in refund_amount_source_value; if the transaction is marked returned, final_price \u00d7 quantity is used as an explicitly assumed full-refund fallback when the amount is missing or invalid.",
+    "Negative return-date chronology is cleared and flagged; the original transaction is retained.",
     "Negative shipping values may be refunds or adjustments, but no linkage field proves that interpretation; use the preserved amount and return overlap for investigation, not definitive classification.",
     "Prices above \u20b950,000 and sessions above 300 minutes are review thresholds; values are retained rather than deleted.",
     "Negative product_price rows are dropped. Negative source final_price values are not dropped before discount repair; final_price is recomputed and only a negative recalculated result is dropped. Extreme positive prices are retained and flagged for category/SKU validation.",
@@ -851,6 +854,36 @@
       "affected_rows": 0,
       "action": "Clear return_date and persist return_date_without_return_flag.",
       "rationale": "Return metadata must not describe a transaction that is not marked as returned.",
+      "resulting_cleaned_row_count": 2000000
+    },
+    {
+      "stage": "Phase 3",
+      "field": "return_date",
+      "issue": "Return date earlier than transaction date",
+      "original_row_count": 2030000,
+      "affected_rows": 0,
+      "action": "Clear the invalid return_date and retain return_date_invalid_flag=1; keep the transaction.",
+      "rationale": "A return cannot precede the transaction; clearing the timestamp prevents invalid return-lead calculations without discarding the transaction.",
+      "resulting_cleaned_row_count": 2000000
+    },
+    {
+      "stage": "Phase 3",
+      "field": "refund_amount",
+      "issue": "Negative source refund amount",
+      "original_row_count": 2030000,
+      "affected_rows": 13708,
+      "action": "Preserve the original amount in refund_amount_source_value, clear the negative analytical value, and classify it as invalid for refund aggregation.",
+      "rationale": "A negative refund is not a valid positive refund amount; retaining the source value preserves the evidence for audit.",
+      "resulting_cleaned_row_count": 2000000
+    },
+    {
+      "stage": "Phase 3",
+      "field": "refund_amount",
+      "issue": "Missing or invalid refund amount on returned transaction",
+      "original_row_count": 2030000,
+      "affected_rows": 13708,
+      "action": "For return_flag=1 only, replace a missing/negative refund amount with final_price \u00d7 quantity; keep non-return refund_amount missing.",
+      "rationale": "The source describes refunds as return-linked sale amounts. This is an explicit full-refund assumption, not a verified settlement amount; the original source value remains available for review.",
       "resulting_cleaned_row_count": 2000000
     },
     {
