@@ -16,6 +16,7 @@
 - `scripts/eda_analysis.py` - creates 24 analytical summary tables, metrics, 13 charts, and scenario-based recommendations.
 - `scripts/validate_outputs.py` - validates the cleaned output and generates the before/after missingness comparison.
 - `scripts/build_reports.py` - generates the three PDFs from the analytical outputs.
+- `tests/test_cleaning_pipeline.py` - regression tests for mixed dates, null delivery, hierarchical rating imputation, return metadata, invalid prices/discounts, negative shipping, GST, session duration, and high-price flags.
 - `data/processed/cleaning_profile.json` - raw data profile, category and category-state medians, raw anomaly counts, cleaning actions, policies, and derived-field definitions.
 - `data/processed/cleaning_decision_log.csv` - Phase 1–4 decision register with original rows, affected rows, action, rationale, and resulting cleaned row count.
 - `data/processed/raw_category_quality.csv` - category-level zero-GST and >₹500,000 product-price investigation.
