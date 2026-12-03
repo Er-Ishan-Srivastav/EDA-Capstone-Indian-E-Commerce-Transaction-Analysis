@@ -6,7 +6,9 @@ This manifest maps the submission requirements directly to repository paths and 
 
 | Checklist item | Required artifact | Status / notes |
 |---|---|---|
-| Jupyter Notebook | `notebooks/capstone-eda.ipynb` | End-to-end notebook with markdown narrative between pipeline stages and A–H analysis sections. It can run audit, tests, cleaning, validation, EDA, chart export, and report generation. |
+| One-command orchestrator | `main.py`, `scripts/pipeline_runner.py` | Runs input preflight, regression tests, raw profiling, cleaning, validation, EDA/statistics, chart and report generation, notebook execution, and final checks in a single run. |
+| Pipeline configuration | `config/pipeline.json` | Central configuration for source/target paths, chunk size, test execution, notebook timeout, log path and resource-sampling interval. |
+| Jupyter Notebook | `notebooks/capstone-eda.ipynb` | Executed analytical walkthrough with Markdown explanations, output tables, 13 embedded generated chart outputs, statistical results and interpretations after each A–H section. It is restarted and executed by `main.py`. |
 | Reusable cleaning script | `scripts/data_cleaning.py` | Modular, chunk-based cleaning and transformation pipeline with configurable input, output, profile, and chunk size. |
 | Cleaned dataset | `data/processed/ecommerce-transactions-cleaned.csv` | Generated locally by the cleaning script. Intentionally excluded from Git because it is a large transaction-level export; include the local file in the final submission through the approved submission channel. |
 
@@ -18,7 +20,7 @@ This manifest maps the submission requirements directly to repository paths and 
 | Exploratory Data Analysis Report | `reports/eda-report.pdf` | 5–7 pages |
 | Executive Summary | `reports/executive-summary.pdf` | 1 page |
 
-The data-cleaning PDF generator uses a compact decision-register layout to keep the report within the 2–3 page requirement. After pulling the latest code, regenerate the PDFs and verify the final page counts before submission. Full row-level cleaning decisions and rationales remain available in `data/processed/cleaning_decision_log.csv`.
+The one-command runner regenerates the PDFs, executes and saves the notebook, then checks the final page counts. Full row-level cleaning decisions and rationales remain available in `data/processed/cleaning_decision_log.csv`.
 
 ## 3. Visualizations
 
@@ -36,6 +38,11 @@ See `visualizations/README.md` for the chart index. Delivery within seven days i
 
 ## 4. Code Quality & Reproducibility
 
+- The supported submission command is `python main.py --input data/raw/ecommerce-transactions-raw.csv`; no manual stage-to-stage intervention is required.
+- `execution_summary.json` records raw/cleaned rows, data-quality pass status, generated reports/charts, notebook execution/table/chart counts, stage timings, total runtime and peak process-tree resident memory.
+- `logs/pipeline-*.log` captures timestamped stage events and child-process output.
+- The runner executes the notebook with a fresh kernel and saves code-cell execution counts, rendered result tables and generated chart outputs; errors, missing charts/tables or a non-passing validation block successful completion.
+- The CI workflow compiles the Python entrypoint/scripts/tests, validates notebook JSON and runs the cleaning plus runner preflight tests.
 - Cleaning is chunk-based and does not require loading the full raw source into memory at once.
 - File paths are documented and exposed as command-line arguments where appropriate.
 - The EDA sampling operation uses a fixed `random_state=42`; cleaning and audit transformations are deterministic.
@@ -44,11 +51,14 @@ See `visualizations/README.md` for the chart index. Delivery within seven days i
 - The output validator checks schema, transaction uniqueness, arithmetic/ranges, chronology, flags, and reconciliation.
 - Dependencies, including JupyterLab for notebook execution, are listed in `requirements.txt`.
 
-Run tests from the repository root:
+Run the complete submission build from the repository root:
 
 ```bash
-python -m unittest discover -s tests -v
+python -m pip install -r requirements.txt
+python main.py --input data/raw/ecommerce-transactions-raw.csv
 ```
+
+For notebook-only inspection after a successful run, open `notebooks/capstone-eda.ipynb` and inspect the saved outputs. To rebuild interactively, use **Kernel → Restart Kernel and Run All**.
 
 The regression suite currently contains four tests and runs in CI together with Python compilation and notebook-JSON validation. The full dataset output-validation report is regenerated locally after the cleaned export is rebuilt; the deliverables checker requires every reported validation check to pass.
 
