@@ -33,6 +33,18 @@ def save_csv(df, path):
     path.parent.mkdir(parents=True, exist_ok=True); df.to_csv(path, index=False)
 
 
+def cramers_v(contingency):
+    """Bias-uncorrected Cramer's V for a contingency table."""
+    if contingency.empty or contingency.to_numpy().sum() == 0:
+        return None
+    rows, cols = contingency.shape
+    denominator = contingency.to_numpy().sum() * min(rows - 1, cols - 1)
+    if denominator <= 0:
+        return None
+    chi2 = chi2_contingency(contingency, correction=False)[0]
+    return float(math.sqrt(chi2 / denominator))
+
+
 def chart_bar(series, title, ylabel, path, horizontal=False, rotate=0, fmt=None):
     fig, ax = plt.subplots(figsize=(9, 5.2))
     if horizontal:
@@ -184,6 +196,14 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         np.nan
     )
     category['gross_profit_or_margin_status'] = 'Not measurable: cost_of_goods field absent'
+    high_price_rows = df.loc[df.product_price.gt(50_000)].copy()
+    price_outliers_by_sku = (high_price_rows.groupby(
+        ['product_category','product_id'], dropna=False, observed=True
+    ).agg(transaction_rows=('transaction_id','nunique'),
+          max_observed_price=('product_price','max'),
+          has_over_500k=('product_price_over_500k_flag','max'))
+     .reset_index().sort_values('max_observed_price',ascending=False))
+    price_outliers_by_sku['product_name_available'] = False
     category_month = (df.assign(year=df.transaction_date.dt.year,
                                 month_num=df.transaction_date.dt.month,
                                 month=df.transaction_date.dt.to_period('M').astype(str))
@@ -252,6 +272,8 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     anomaly={
         'product_price_over_50000':int(df['product_price_over_50k_flag'].sum()),
         'product_price_over_500000':int(df['product_price_over_500k_flag'].sum()),
+        'unique_product_ids_over_50000':int(high_price_rows.product_id.nunique()),
+        'unique_product_ids_over_500000':int(df.loc[df.product_price_over_500k_flag.eq(1),'product_id'].nunique()),
         'delivery_days_over_30':int((df.delivery_days>30).sum()),
         'session_duration_over_300_min':int(df['session_over_300_flag'].sum()),
         'session_duration_over_600_min':int(df['session_over_600_flag'].sum()),
@@ -282,7 +304,9 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'seller_rating_return_point_biserial_r':float(seller_corr.statistic),
         'seller_rating_return_p_value':float(seller_corr.pvalue),
         'state_return_chi2':float(chi_state.statistic),'state_return_p_value':float(chi_state.pvalue),
+        'state_return_cramers_v':cramers_v(cont),
         'category_return_chi2':float(chi_category.statistic),'category_return_p_value':float(chi_category.pvalue),
+        'category_return_cramers_v':cramers_v(cont_category),
         'payment_return_chi2':float(chi_payment.statistic),'payment_return_p_value':float(chi_payment.pvalue),
         'delivery_days_customer_rating_r':float(delivery_rating_corr.statistic) if delivery_rating_corr else None,
         'delivery_days_customer_rating_p_value':float(delivery_rating_corr.pvalue) if delivery_rating_corr else None,
@@ -357,7 +381,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
       ('G3','Weekend vs weekday effect','Answered','Transaction count, revenue and AOV'),
       ('G4','Year-over-year growth','Answered','yearly_performance.csv'),
       ('G5','Return seasonality / winter clothing returns','Partially measurable','Category-month returns available; no product season tag or winter-clothing taxonomy'),
-      ('H1','₹50K+ and ₹500K+ product prices','Partially measurable','Threshold counts and category breakdown; no product name/SKU catalog to verify realism'),
+      ('H1','₹50K+ and ₹500K+ product prices','Partially measurable','Transaction-row thresholds and unique product_id breakdown; product names/catalog still needed to verify realism'),
       ('H2','Deliveries over 30 days and reasons','Partially measurable','Counts by state/category; no carrier, route exception or delay-reason field'),
       ('H3','Sessions over 5h and 10h','Partially measurable','Both thresholds counted; duration alone cannot prove bot traffic'),
       ('H4','Zero GST by category','Answered','Raw source zero-GST flags and recalculated positive-taxable-base anomalies'),
@@ -381,6 +405,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'opportunity_state_candidates.csv':region.tail(5).assign(
             candidate_status='Exploratory low-revenue candidate; validate market demand before investment'),
         'category_performance.csv':category,'category_month_performance.csv':category_month,
+        'product_price_outliers_by_sku.csv':price_outliers_by_sku,
         'customer_clv_by_segment.csv':seg_clv,'customer_segment_metrics.csv':seg_txn,
         'loyalty_metrics.csv':loyalty,'loyalty_user_repeat_metrics.csv':loyalty_user_metrics,
         'device_by_segment.csv':device,'customer_order_frequency.csv':order_frequency,
