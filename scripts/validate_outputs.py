@@ -61,6 +61,7 @@ discount_negative_after = 0
 discount_over_100_after = 0
 max_price_formula_diff = 0.0
 max_delivery_days_diff = 0.0
+product_price_over_50k_by_category = Counter()
 product_price_over_500k_by_category = Counter()
 
 headers = pd.read_csv(clean_path, nrows=0).columns.tolist()
@@ -78,7 +79,8 @@ required_flags = {
     "return_reason_without_return_flag", "return_date_without_return_flag",
     "shipping_cost_negative_flag", "discount_negative_flag", "discount_over_100_flag",
     "session_over_600_flag", "gst_zero_source_flag", "gst_negative_source_flag",
-    "product_price_over_500k_flag",
+    "product_price_over_50k_flag", "product_price_over_500k_flag",
+    "session_over_300_flag",
 }
 
 for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
@@ -190,6 +192,9 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     category_counts.update(categories.value_counts().to_dict())
     payments.update(chunk["payment_mode"].fillna("Unknown").astype(str).value_counts().to_dict())
     loyalty.update(chunk["loyalty_member"].fillna("Unknown").astype(str).value_counts().to_dict())
+    product_price_over_50k_by_category.update(
+        categories.loc[price.gt(50_000)].value_counts().to_dict()
+    )
     product_price_over_500k_by_category.update(
         categories.loc[price.gt(500_000)].value_counts().to_dict()
     )
@@ -204,9 +209,17 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
 
     # Quality flags must agree with the cleaned values / recorded cleaning actions.
     session_values = pd.to_numeric(chunk["session_duration_min"], errors="coerce")
+    session_300_flag = pd.to_numeric(chunk["session_over_300_flag"], errors="coerce").fillna(-1)
+    quality_flag_mismatches["session_over_300_flag_mismatch"] += int(
+        session_300_flag.ne(session_values.gt(300).astype("int8")).sum()
+    )
     session_flag_values = pd.to_numeric(chunk["session_over_600_flag"], errors="coerce").fillna(-1)
     quality_flag_mismatches["session_over_600_flag_mismatch"] += int(
         session_flag_values.ne(session_values.gt(600).astype("int8")).sum()
+    )
+    price_50k_flag = pd.to_numeric(chunk["product_price_over_50k_flag"], errors="coerce").fillna(-1)
+    quality_flag_mismatches["product_price_over_50k_flag_mismatch"] += int(
+        price_50k_flag.ne(price.gt(50_000).astype("int8")).sum()
     )
     price_flag_values = pd.to_numeric(chunk["product_price_over_500k_flag"], errors="coerce").fillna(-1)
     quality_flag_mismatches["product_price_over_500k_flag_mismatch"] += int(
@@ -255,7 +268,9 @@ outlier_map = [
     ("Delivery before transaction", "delivery_before_transaction", "delivery_before_transaction_cleared", "delivery_date_before_transaction_flag"),
     ("Return reason without return flag", "return_reason_without_return_flag", "return_reason_removed_from_nonreturn", "return_reason_without_return_flag"),
     ("Return date without return flag", "return_date_without_return_flag", "return_date_removed_from_nonreturn", "return_date_without_return_flag"),
+    ("Session above 300 minutes", "session_duration_over_300", "session_over_300_flagged_not_dropped", "session_over_300_flag"),
     ("Session above 600 minutes", "session_duration_over_600", "session_over_600_flagged_not_dropped", "session_over_600_flag"),
+    ("Product price above ₹50,000", "product_price_over_50k", "product_price_over_50k_flagged_review", "product_price_over_50k_flag"),
     ("Product price above ₹500,000", "product_price_over_500k", "product_price_over_500k_flagged", "product_price_over_500k_flag"),
 ]
 outlier_rows = []
@@ -272,7 +287,8 @@ for label, raw_key, action_key, flag in outlier_map:
         "interpretation": (
             "Removed from cleaned transactions" if action_key.endswith("_dropped") else
             "Retained and flagged for review" if flag in {
-                "session_over_600_flag", "product_price_over_500k_flag"
+                "session_over_300_flag", "session_over_600_flag",
+            "product_price_over_50k_flag", "product_price_over_500k_flag"
             } else "Repaired; source anomaly flag retained"
         ),
     })
@@ -326,6 +342,7 @@ validation = {
     "category_counts": dict(category_counts),
     "payment_mode_counts": dict(payments),
     "loyalty_counts": dict(loyalty),
+    "product_price_over_50k_by_category": dict(product_price_over_50k_by_category),
     "product_price_over_500k_by_category": dict(product_price_over_500k_by_category),
     "decision_log_generated": decision_log_valid,
     "raw_category_quality_generated": category_audit_valid,
@@ -369,6 +386,14 @@ validation = {
             == int(actions.get("return_reason_removed_from_nonreturn", 0))
             and flag_counts.get("return_date_without_return_flag", 0)
             == int(actions.get("return_date_removed_from_nonreturn", 0))
+            and flag_counts.get("session_over_300_flag", 0)
+            == int(actions.get("session_over_300_flagged_not_dropped", 0))
+            and flag_counts.get("session_over_600_flag", 0)
+            == int(actions.get("session_over_600_flagged_not_dropped", 0))
+            and flag_counts.get("product_price_over_50k_flag", 0)
+            == int(actions.get("product_price_over_50k_flagged_review", 0))
+            and flag_counts.get("product_price_over_500k_flag", 0)
+            == int(actions.get("product_price_over_500k_flagged", 0))
         ),
         "final_price_reconciled": max_price_formula_diff < 0.01,
         "delivery_days_reconciled": max_delivery_days_diff < 0.01,
