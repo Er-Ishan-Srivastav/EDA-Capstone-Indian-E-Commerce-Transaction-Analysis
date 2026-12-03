@@ -38,7 +38,7 @@ class PipelineRunnerTests(unittest.TestCase):
 
     def test_legacy_windows_console_escapes_unrepresentable_unicode(self):
         rendered = safe_console_text("Estimated impact: ₹1,25,000", encoding="cp1252")
-        self.assertEqual(rendered, r"Estimated impact: \\u20b91,25,000")
+        self.assertEqual(rendered, r"Estimated impact: \u20b91,25,000")
 
     def test_relative_paths_resolve_from_repository_root(self):
         self.assertEqual(resolve(ROOT, "config/pipeline.json"), ROOT / "config" / "pipeline.json")
