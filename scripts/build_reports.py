@@ -104,6 +104,8 @@ price_over_50k_total=int(category_quality['product_price_over_50k_rows'].sum()) 
 price_over_500k_total=int(category_quality['product_price_over_500k_rows'].sum())
 coverage=pd.read_csv(ROOT/'data/analysis/business_question_coverage.csv')
 loyalty_user=pd.read_csv(ROOT/'data/analysis/loyalty_user_repeat_metrics.csv')
+shipping_quality=pd.read_csv(ROOT/'data/analysis/shipping_cost_quality_by_category.csv')
+negative_shipping_comparison=pd.read_csv(ROOT/'data/analysis/negative_shipping_return_comparison.csv')
 
 # 1) DATA CLEANING / DATA QUALITY REPORT: three-page audit.
 st = [
@@ -247,7 +249,13 @@ st += [p('3. Regional and category performance','H1x'),
        p(f'Maharashtra is the largest market by revenue ({money(region.iloc[0].revenue)}), followed by Delhi ({money(region.iloc[1].revenue)}). Together, these two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)} of revenue, substantially below the concentration described illustratively in the brief. The bottom five states generate {money(region.tail(5).revenue.sum())}; an illustrative 5% uplift there would represent {money(m["illustrative_5pct_uplift_bottom_5_state_revenue_inr"])} of additional revenue, not profit.','Bodyx'),
        image(ROOT/'visualizations/regional_analysis/06_revenue_by_state.png',width=160*mm,height=59*mm),
        p('Category performance','H2x'),image(ROOT/'visualizations/category_analysis/07_revenue_by_category.png',width=160*mm,height=55*mm),
-       p(f'Category shipping-cost averages in the cleaned data range from ₹{cat.avg_shipping_cost.min():,.2f} to ₹{cat.avg_shipping_cost.max():,.2f}. Source negative-shipping records are separately retained as quality flags; imputed values should not be mistaken for the original amounts. Cost of goods sold is absent, so true gross profit or profit margin cannot be calculated.','Bodyx'),PageBreak()]
+       p(f'Category shipping-cost averages in the cleaned data range from ₹{cat.avg_shipping_cost.min():,.2f} to ₹{cat.avg_shipping_cost.max():,.2f}. Original nonnegative source values are audited separately from cleaned/imputed values: the table below reports source negatives, zeros, >₹500 records, and valid-source averages. Cost of goods sold is absent, so true gross profit or profit margin cannot be calculated.','Bodyx'),
+       make_table([['Category','Source <0','Source ₹0','Source >₹500','Valid source avg','Cleaned avg'],
+                    *[[str(r.product_category),f'{int(r.source_negative_rows):,}',f'{int(r.source_zero_rows):,}',
+                       f'{int(r.source_over_500_rows):,}',money(r.source_valid_nonnegative_mean,2),money(r.cleaned_shipping_mean,2)]
+                      for r in shipping_quality.itertuples(index=False)]],
+                  widths=[30*mm,21*mm,21*mm,23*mm,34*mm,32*mm]),
+       PageBreak()]
 
 # customer and seasonality
 st += [p('4. Customer value and time series','H1x'),
@@ -262,7 +270,7 @@ st += [p('4. Customer value and time series','H1x'),
 
 # actions and anomalies
 st += [p('5. Anomalies, recommendations, and limitations','H1x'),
-       p(f'After cleaning, negative final prices, negative GST, and negative shipping values are absent. Zero GST is checked against a positive taxable base; zero GST on a zero-priced discounted order is mathematically valid. The raw source audit identified {price_over_50k_total:,} transaction rows above ₹50,000 and {price_over_500k_total:,} above ₹500,000. The EDA separately counts {m["anomalies_after_cleaning"]["unique_product_ids_over_50000"]:,} distinct product IDs above ₹50,000; see product_price_outliers_by_sku.csv for the SKU-level review. Threshold flags preserve them for investigation rather than automatic deletion. Sessions above 300 minutes and 600 minutes are separately retained with review flags; duration alone does not establish bot traffic.','Bodyx')]
+       p(f'After cleaning, negative final prices, negative GST, and negative shipping values are absent. Zero GST is checked against a positive taxable base; zero GST on a zero-priced discounted order is mathematically valid. The raw source audit identified {price_over_50k_total:,} transaction rows above ₹50,000 and {price_over_500k_total:,} above ₹500,000. The EDA separately counts {m["anomalies_after_cleaning"]["unique_product_ids_over_50000"]:,} distinct product IDs above ₹50,000; see product_price_outliers_by_sku.csv for the SKU-level review. Threshold flags preserve them for investigation rather than automatic deletion. Sessions above 300 minutes and 600 minutes are separately retained with review flags; duration alone does not establish bot traffic. There are {m["anomalies_after_cleaning"]["negative_shipping_unique_transactions"]:,} transactions with negative source shipping; {m["anomalies_after_cleaning"]["negative_shipping_rows_also_returned"]:,} are also marked as returns. That overlap is descriptive, not proof that the shipping amounts are refunds; see negative_shipping_source_records.csv.','Bodyx')]
 rec_rows=[['Priority / recommendation','Evidence and action','Illustrative financial impact']]
 for r in recs:
     if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided top-category refunds (10% scenario)'
