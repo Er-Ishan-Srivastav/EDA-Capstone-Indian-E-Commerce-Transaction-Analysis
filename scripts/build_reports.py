@@ -110,7 +110,7 @@ st = [
     p(
         f"The source contains <b>{rawn:,} rows</b> and 30 original fields. "
         f"The pipeline removed <b>{dupe:,} duplicate transaction IDs</b> and "
-        f"{int(prof.get('rows_dropped_negative_price', 0)):,} rows with negative source prices, "
+        f"{int(prof.get('rows_dropped_negative_price', 0)):,} rows with negative recalculated prices or negative product_price, "
         f"then wrote <b>{clean_n:,} cleaned transactions</b>. "
         "Missing delivery timestamps are retained and flagged; they are not automatically classified as undelivered.",
         "Bodyx"
