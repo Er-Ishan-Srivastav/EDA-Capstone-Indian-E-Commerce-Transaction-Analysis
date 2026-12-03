@@ -190,6 +190,8 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertAlmostEqual(float(by_id.loc["T3", "final_price"]), 85.0)
         self.assertEqual(int(by_id.loc["T3", "shipping_cost_negative_flag"]), 1)
         self.assertAlmostEqual(float(by_id.loc["T3", "shipping_cost"]), 30.0)
+        self.assertAlmostEqual(float(by_id.loc["T3", "shipping_cost_source_value"]), -7.0)
+        self.assertAlmostEqual(float(by_id.loc["T3", "gst_amount_source_value"]), 0.0)
 
         # Return metadata on non-return rows is cleared but the conflicts remain auditable.
         self.assertEqual(int(by_id.loc["T3", "return_reason_without_return_flag"]), 1)
