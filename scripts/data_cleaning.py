@@ -91,6 +91,7 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
     raw_anomalies = Counter()
     category_counts = Counter()
     gst_zero_counts = Counter()
+    price_over_50k_counts = Counter()
     price_over_500k_counts = Counter()
     raw_count = 0
 
@@ -148,7 +149,9 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
         raw_anomalies["return_status_flag_conflicts"] += int(
             ((chunk["order_status"].astype("string").str.strip().str.lower() == "returned") !=
              (return_binary == 1)).sum())
+        raw_anomalies["product_price_over_50k"] += int(numeric["product_price"].gt(50_000).sum())
         raw_anomalies["product_price_over_500k"] += int(numeric["product_price"].gt(500_000).sum())
+        raw_anomalies["session_duration_over_300"] += int(numeric["session_duration_min"].gt(300).sum())
         raw_anomalies["session_duration_over_600"] += int(numeric["session_duration_min"].gt(600).sum())
         raw_anomalies["delivery_days_mismatch_gt_0_01"] += int(
             ((numeric["delivery_days"] -
@@ -156,6 +159,7 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
                parse_mixed_date(chunk["transaction_date"])).dt.total_seconds() / 86400).abs() > 0.01).sum()
         )
         gst_zero_counts.update(cat.loc[numeric["gst_amount"].eq(0)].value_counts().to_dict())
+        price_over_50k_counts.update(cat.loc[numeric["product_price"].gt(50_000)].value_counts().to_dict())
         price_over_500k_counts.update(cat.loc[numeric["product_price"].gt(500_000)].value_counts().to_dict())
 
     medians = {}
@@ -188,6 +192,7 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
             "zero_gst_rows": int(gst_zero_counts.get(category, 0)),
             "zero_gst_pct": float(gst_zero_counts.get(category, 0) / total * 100) if total else 0.0,
             "inferred_gst_rate": float(GST_RATE_BY_CATEGORY.get(category, 0.18)),
+            "product_price_over_50k_rows": int(price_over_50k_counts.get(category, 0)),
             "product_price_over_500k_rows": int(price_over_500k_counts.get(category, 0)),
             "high_price_review": (
                 "Retain as category-plausible; validate SKU-level evidence"
@@ -281,9 +286,13 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     df["shipping_cost_negative_flag"] = df["shipping_cost"].lt(0).astype("int8")
     df["gst_zero_source_flag"] = df["gst_amount"].eq(0).astype("int8")
     df["gst_negative_source_flag"] = df["gst_amount"].lt(0).astype("int8")
+    df["product_price_over_50k_flag"] = df["product_price"].gt(50_000).astype("int8")
     df["product_price_over_500k_flag"] = df["product_price"].gt(500_000).astype("int8")
+    df["session_over_300_flag"] = df["session_duration_min"].gt(300).astype("int8")
     df["session_over_600_flag"] = df["session_duration_min"].gt(600).astype("int8")
+    counters["product_price_over_50k_flagged_review"] += int(df["product_price_over_50k_flag"].sum())
     counters["product_price_over_500k_flagged"] += int(df["product_price_over_500k_flag"].sum())
+    counters["session_over_300_flagged_not_dropped"] += int(df["session_over_300_flag"].sum())
     counters["session_over_600_flagged_not_dropped"] += int(df["session_over_600_flag"].sum())
 
     # Discount contract is 0-100%. Negative values are not assumed to be surcharges.
@@ -542,9 +551,17 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          actions.get("negative_product_price_rows_dropped", 0),
          "Drop rows with negative product_price; count them in the cleaning profile.",
          "A negative product base price cannot represent a valid sale price under this dataset's business definition."),
+        ("Phase 4", "session_duration_min", "Session duration greater than 300 minutes (5 hours)",
+         actions.get("session_over_300_flagged_not_dropped", 0),
+         "Retain the transaction and set session_over_300_flag=1; also retain the separate >600-minute flag.",
+         "A long session is a review indicator, not proof of automation or fraud."),
+        ("Phase 4", "product_price", "Product price greater than ₹50,000",
+         actions.get("product_price_over_50k_flagged_review", 0),
+         "Retain the transaction and persist product_price_over_50k_flag for manual price plausibility review.",
+         "₹50,000 is the business-question review threshold, not an automatic deletion threshold."),
         ("Phase 4", "session_duration_min", "Session duration greater than 600 minutes",
          actions.get("session_over_600_flagged_not_dropped", 0),
-         "Retain the transaction and set session_over_600_flag=1 for fraud / bot review.",
+         "Retain the transaction and set session_over_600_flag=1 for the stricter 10-hour review threshold.",
          "A long session is an anomaly indicator, not proof of automation or fraud."),
         ("Phase 4", "gst_amount", "Zero or negative GST in source",
          actions.get("gst_zero_source_rows_recalculated", 0) + actions.get("gst_negative_source_rows_recalculated", 0),
