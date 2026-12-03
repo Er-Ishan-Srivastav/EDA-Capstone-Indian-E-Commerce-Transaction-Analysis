@@ -10,7 +10,7 @@ def parse_mixed_date(series: pd.Series) -> pd.Series:
         {"": pd.NA, "nan": pd.NA, "None": pd.NA}
     )
     parsed = pd.Series(pd.NaT, index=text.index, dtype="datetime64[ns]")
-    iso_mask = text.str.match(r"^\\d{4}-\\d{1,2}-\\d{1,2}", na=False)
+    iso_mask = text.str.match(r"^\d{4}-\d{1,2}-\d{1,2}", na=False)
     if iso_mask.any():
         parsed.loc[iso_mask] = pd.to_datetime(
             text.loc[iso_mask], format="ISO8601", errors="coerce"
