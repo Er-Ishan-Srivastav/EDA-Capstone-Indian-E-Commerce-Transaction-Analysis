@@ -265,14 +265,17 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
             continue
         df[c] = pd.to_numeric(df[c], errors="coerce")
 
-    # Phase 4: negative price records are invalid transactions; remove and count them.
+    # A negative product_price is intrinsically invalid; a negative source
+    # final_price may be derivative of an invalid discount and is checked later.
     negative_product = df["product_price"].lt(0)
-    negative_final = df["final_price"].lt(0)
     counters["negative_product_price_rows_dropped"] += int(negative_product.sum())
-    counters["negative_final_price_rows_dropped"] += int((negative_final & ~negative_product).sum())
-    df = df.loc[~(negative_product | negative_final)].copy()
+    df = df.loc[~negative_product].copy()
 
     # Keep source anomaly flags before repairing values.
+    df["final_price_negative_source_flag"] = df["final_price"].lt(0).astype("int8")
+    counters["negative_final_price_source_repaired"] += int(
+        df["final_price_negative_source_flag"].sum()
+    )
     df["discount_negative_flag"] = df["discount_percent"].lt(0).astype("int8")
     df["discount_over_100_flag"] = df["discount_percent"].gt(100).astype("int8")
     df["shipping_cost_negative_flag"] = df["shipping_cost"].lt(0).astype("int8")
@@ -305,6 +308,14 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     counters["final_price_mismatch_recalculated"] += int(mismatch.sum())
     counters["final_price_recalculated"] += len(df)
     df["final_price"] = expected_final
+
+    # Only drop a negative final_price if it remains negative after discount
+    # validation and deterministic recalculation.
+    irreparable_final = df["final_price"].lt(0)
+    counters["negative_final_price_after_recalculation_dropped"] += int(
+        irreparable_final.sum()
+    )
+    df = df.loc[~irreparable_final].copy()
 
     bad_qty = df["quantity"].isna() | ~df["quantity"].gt(0)
     counters["quantity_invalid_set_to_1"] += int(bad_qty.sum())
@@ -523,10 +534,14 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          actions.get("shipping_cost_negative_imputed", 0),
          "Persist shipping_cost_negative_flag and replace the value with its category median for fulfilment-cost analysis.",
          "A negative amount could represent a refund/adjustment, but no linked adjustment identifier or reason is present; preserve the signal and avoid treating it as a valid negative fulfilment cost."),
-        ("Phase 4", "product_price / final_price", "Negative price values",
-         actions.get("negative_product_price_rows_dropped", 0) + actions.get("negative_final_price_rows_dropped", 0),
-         "Drop rows with negative product_price or source final_price; record the dropped-row counts.",
-         "Negative transaction prices are invalid under the transaction-price definition and should not be imputed into valid sales."),
+        ("Phase 3", "final_price", "Negative source final_price before discount reconciliation",
+         actions.get("negative_final_price_source_repaired", 0),
+         "Retain the row, record final_price_negative_source_flag, repair invalid discounts, and recalculate final_price. Drop only if the recalculated value remains negative.",
+         "final_price is derived from product_price and discount_percent; a negative source value caused by an invalid discount is a repairable formula consequence, not independent evidence that the product price is invalid."),
+        ("Phase 4", "product_price", "Negative product_price",
+         actions.get("negative_product_price_rows_dropped", 0),
+         "Drop rows with negative product_price; count them in the cleaning profile.",
+         "A negative product base price cannot represent a valid sale price under this dataset's business definition."),
         ("Phase 4", "session_duration_min", "Session duration greater than 600 minutes",
          actions.get("session_over_600_flagged_not_dropped", 0),
          "Retain the transaction and set session_over_600_flag=1 for fraud / bot review.",
@@ -566,7 +581,10 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
         "rows_written_cleaned": int(rows_written),
         "rows_dropped_negative_price": int(
             actions.get("negative_product_price_rows_dropped", 0) +
-            actions.get("negative_final_price_rows_dropped", 0)
+            actions.get("negative_final_price_after_recalculation_dropped", 0)
+        ),
+        "negative_final_price_source_rows_repaired": int(
+            actions.get("negative_final_price_source_repaired", 0)
         ),
         "cleaning_actions": actions,
         "decision_log_path": str(decision_log_path.relative_to(prof.parent.parent)),
@@ -602,7 +620,7 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
             "Rating imputation uses category + relevant state when at least 30 valid observations exist; otherwise category median, then global median.",
             "Negative discounts are treated as invalid percentages, not assumed surcharges; the source has no surcharge semantic field.",
             "Negative shipping values may be refunds or adjustments, but no linkage field proves that interpretation; original anomaly is flagged before median repair.",
-            "Negative product_price or source final_price rows are dropped; extreme positive prices are retained and flagged for category/SKU validation.",
+            "Negative product_price rows are dropped. Negative source final_price values are not dropped before discount repair; final_price is recomputed and only a negative recalculated result is dropped. Extreme positive prices are retained and flagged for category/SKU validation.",
             "GST category rates are inferred from valid rows in the supplied raw dataset, not sourced from an external tax-law schedule.",
             "Sessions above 600 minutes are flagged for review, not classified as confirmed bot activity.",
             "No promised_delivery_date or SLA field exists; <=7-day delivery is shown only as a proxy, not contractual on-time delivery.",
