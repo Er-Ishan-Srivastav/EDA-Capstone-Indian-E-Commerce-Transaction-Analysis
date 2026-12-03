@@ -245,7 +245,11 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     for c in DATE_COLS:
         df[c] = parse_mixed_date(df[c])
 
+    raw_return_flag = df["return_flag"].copy()
+    raw_has_reviews = df["has_reviews"].copy()
     for c in NUMERIC_COLS:
+        if c in {"return_flag", "has_reviews"}:
+            continue
         df[c] = pd.to_numeric(df[c], errors="coerce")
 
     # Phase 4: negative price records are invalid transactions; remove and count them.
@@ -317,7 +321,7 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     df["delivery_days"] = derived_delivery_days
 
     # Phase 3: return metadata must be absent on non-return transactions.
-    df["return_flag"] = _binary_series(df["return_flag"])
+    df["return_flag"] = _binary_series(raw_return_flag)
     nonreturn = df["return_flag"].eq(0)
     reason_conflict = nonreturn & df["return_reason"].notna()
     date_conflict = nonreturn & df["return_date"].notna()
@@ -381,7 +385,7 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     )
     df.loc[df["return_flag"] == 0, "refund_amount"] = np.nan
 
-    df["has_reviews"] = _binary_series(df["has_reviews"])
+    df["has_reviews"] = _binary_series(raw_has_reviews)
     df["session_duration_min"] = df["session_duration_min"].where(
         df["session_duration_min"].ge(0)
     )
