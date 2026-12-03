@@ -96,57 +96,116 @@ clv=pd.read_csv(ROOT/'data/analysis/customer_clv_by_segment.csv')
 yearly=pd.read_csv(ROOT/'data/analysis/yearly_performance.csv')
 pay=pd.read_csv(ROOT/'data/analysis/payment_distribution.csv')
 dq=pd.read_csv(ROOT/'data/processed/data_quality_before_after.csv')
+decision_log=pd.read_csv(ROOT/'data/processed/cleaning_decision_log.csv')
+outlier_dq=pd.read_csv(ROOT/'data/processed/data_quality_outliers_before_after.csv')
+category_quality=pd.read_csv(ROOT/'data/processed/raw_category_quality.csv')
+validation=json.load(open(ROOT/'data/processed/validation_report.json',encoding='utf-8'))
+price_over_500k_total=int(category_quality['product_price_over_500k_rows'].sum())
 
-# 1) DATA CLEANING REPORT: 3 deliberately sectioned pages.
-st=[]
-st += [p('Data Cleaning Report','CoverTitle2'),p('Indian E-Commerce Transaction Analysis | Source file: ecommerce-transactions-raw.csv','SubTitle2'),
-        p('1. Dataset audit','H1x'),
-        p(f'The supplied CSV contains <b>{rawn:,} rows and 30 columns</b>. The pipeline removed <b>{dupe:,} duplicate transaction IDs</b>, retaining the first occurrence and producing <b>{clean_n:,} unique cleaned transactions</b> spanning {m["date_min"]} to {m["date_max"]}. The source archive expands to approximately 515 MB.','Bodyx')]
-miss_rows=[['Source column','Missing rows','Missing %']]
-for col,count in sorted(rawnull.items(),key=lambda kv:kv[1],reverse=True):
-    if count:
-        miss_rows.append([col,f'{count:,}',pct(count/rawn,2)])
-st.append(make_table(miss_rows,widths=[68*mm,36*mm,30*mm]))
-st += [Spacer(1,5),p('Important discrepancies from the assignment brief','H2x'),
-       p(f'The actual file has no null transaction IDs and no null product IDs. Payment mode is missing in {pct(rawnull.get("payment_mode",0)/rawn,2)} of source rows and loyalty status in {pct(rawnull.get("loyalty_member",0)/rawn,2)}. The actual return flag rate after deduplication is {pct(m["return_rate"],2)}, not the illustrative 18% in the brief. The file contains {rawanom["return_status_flag_conflicts"]:,} source rows where order_status="Returned" and return_flag disagree.','Bodyx'),PageBreak()]
-
-st += [p('2. Cleaning methodology and decisions','H1x'),
-       p('The pipeline is implemented in scripts/data_cleaning.py and streams the source in chunks. It retains all original 30 fields and adds five explicitly documented analytical fields. The following table summarizes the applied transformations.','Bodyx')]
-clean_rows=[['Field / issue','Observed source issue','Applied rule']]
-clean_rows += [
- ['transaction_id',f'{dupe:,} duplicate IDs','Keep first occurrence; retain unique transaction key'],
- ['discount_percent',f'{rawanom["discount_negative"]:,} negative and {rawanom["discount_over_100"]:,} over 100%','Replace invalid values with category median of valid 0-100% observations'],
- ['final_price',f'{rawanom["final_price_recalculation_mismatch_gt_0_01"]:,} >₹0.01 formula mismatches','Recalculate for all rows: product_price × (1 - discount/100)'],
- ['delivery_date',f'{rawanom["delivery_before_transaction"]:,} dates before transaction','Clear invalid delivery date; recompute delivery_days from valid date difference'],
- ['seller/customer rating',f'{rawnull.get("seller_rating",0):,} missing each','Clip to [1,5]; impute missing values using category median'],
- ['payment_mode',f'{rawnull.get("payment_mode",0):,} missing','Normalize labels; represent missing values as Unknown'],
- ['loyalty_member',f'{rawnull.get("loyalty_member",0):,} missing','Normalize Yes/No; represent missing values as Unknown'],
- ['GST',f'{rawanom["negative_gst"]:,} negative amounts','Recalculate with category rates inferred from valid source ratios'],
- ['shipping_cost',f'{rawanom["negative_shipping_cost"]:,} negative and {rawnull.get("shipping_cost",0):,} missing','Replace invalid / missing entries with category median'],
- ['refund_amount',f'{rawanom["negative_refund_amount"]:,} negative amounts','Clear negative values; impute return rows using reconciled order value'],
- ['categorical labels','Case, whitespace, state-code variation','Trim strings, title-case labels, map state abbreviations to full names'],
+# 1) DATA CLEANING / DATA QUALITY REPORT: three-page audit.
+st = [
+    p("Data Cleaning and Data Quality Report", "CoverTitle2"),
+    p("Indian E-Commerce Transaction Analysis | Phase 1–5 audit | Source: ecommerce-transactions-raw.csv", "SubTitle2"),
+    p("1. Source profile and missingness", "H1x"),
+    p(
+        f"The source contains <b>{rawn:,} rows</b> and 30 original fields. "
+        f"The pipeline removed <b>{dupe:,} duplicate transaction IDs</b> and "
+        f"{int(prof.get('rows_dropped_negative_price', 0)):,} rows with negative source prices, "
+        f"then wrote <b>{clean_n:,} cleaned transactions</b>. "
+        "Missing delivery timestamps are retained and flagged; they are not automatically classified as undelivered.",
+        "Bodyx"
+    ),
 ]
-st.append(make_table(clean_rows,widths=[38*mm,53*mm,76*mm]))
-st += [Spacer(1,6),p('Return-label decision','H2x'),
-        p('return_flag is retained as the primary return label. In the raw file, the return_reason and return_date fields are present only when return_flag=1, but order_status disagrees with return_flag in 660,212 rows. Using order_status to overwrite the flag would therefore create a large, unsupported reclassification. The conflict is documented rather than silently “fixed.”','Bodyx'),PageBreak()]
+miss_rows = [["Source field", "Missing source rows", "Missing %"]]
+for col, count in sorted(rawnull.items(), key=lambda kv: kv[1], reverse=True):
+    if count:
+        miss_rows.append([col, f"{count:,}", pct(count / rawn, 2)])
+st += [
+    make_table(miss_rows, widths=[65*mm, 42*mm, 32*mm]),
+    Spacer(1, 5),
+    p("Interpretation", "H2x"),
+    p(
+        "The before/after comparison is exported to data_quality_before_after.csv. "
+        "Missing payment_mode is retained as Unknown rather than mode-imputed. "
+        "Rating values are imputed with category + relevant state medians where at least "
+        "30 valid records exist, then category median, then global median. "
+        "Missing delivery_date is not evidence that an order was never delivered.",
+        "Bodyx"
+    ),
+    PageBreak(),
+]
 
-st += [p('3. Validation, outputs, and limitations','H1x'),p('Applied transformations recorded by the pipeline','H2x')]
-action_rows=[['Cleaning action','Rows affected']]
-for k,v in sorted(actions.items(),key=lambda kv:kv[1],reverse=True): action_rows.append([k.replace('_',' '),f'{v:,}'])
-st.append(make_table(action_rows,widths=[110*mm,45*mm]))
-selected_cols=['payment_mode','loyalty_member','seller_rating','customer_rating','shipping_cost','delivery_date','return_reason','refund_amount']
-dq_sel=dq[dq.column.isin(selected_cols)].copy()
-dq_rows=[['Column','Missing before','Missing after']]
-for _,rr in dq_sel.iterrows():
-    dq_rows.append([rr['column'],pct(rr['missing_before_pct']/100,1),pct(rr['missing_after_pct']/100,1)])
-st += [Spacer(1,5),p('Missingness comparison (raw vs cleaned)','H2x'),make_table(dq_rows,widths=[62*mm,42*mm,42*mm]),
-       p('Missing return reason/date/refund values are expected for non-returned transactions. Delivery-date missingness increases because invalid dates before the transaction are cleared.','Smallx'),
-       Spacer(1,5),p('Validation checks','H2x'),
-        p(f'The cleaned export contains {clean_n:,} rows and {m["unique_transactions"]:,} unique transaction IDs; all nine automated validation checks passed. Negative final prices, negative GST, negative shipping costs, and unparsed transaction dates are zero after cleaning. The export retains valid missing delivery and return fields where they are semantically expected (undelivered and non-returned transactions).','Bodyx'),
-        p('Known limitations','H2x'),
-        p('The source contains no cost_of_goods field, so true profit/margin cannot be calculated. There is no promised delivery date or SLA field; on-time delivery cannot be measured directly. GST rates (5%, 12%, 18%) are inferred from valid ratios in this dataset, not from an external statutory tax source. Unknown payment and loyalty classes are deliberately not imputed. Outliers above ₹50,000 are retained as they may be legitimate category-specific products.','Bodyx'),
-        ]
-build_doc(REPORTS/'data-cleaning-report.pdf',st)
+st += [
+    p("2. Cleaning decision register", "H1x"),
+    p(
+        "Every phase decision is recorded in cleaning_decision_log.csv with the original row count, "
+        "affected-row count, applied action, rationale, and final cleaned row count.",
+        "Bodyx"
+    ),
+]
+decision_rows = [["Phase / field", "Affected rows", "Applied action and rationale"]]
+for _, r in decision_log.iterrows():
+    field = f"<b>{r['stage']} — {r['field']}</b><br/>{r['issue']}"
+    action = f"{r['action']}<br/><i>Rationale:</i> {r['rationale']}"
+    decision_rows.append([field, f"{int(r['affected_rows']):,}", action])
+st += [
+    make_table(decision_rows, widths=[43*mm, 24*mm, 105*mm]),
+    PageBreak(),
+]
+
+st += [
+    p("3. Outlier audit and validation", "H1x"),
+    p(
+        "Source anomalies are retained as flags where useful, repaired where required for valid analysis, "
+        "or removed only where the transaction price is negative. The complete source-versus-cleaned "
+        "comparison is exported to data_quality_outliers_before_after.csv.",
+        "Bodyx"
+    ),
+]
+outlier_rows = [["Quality issue", "Raw rows", "Clean flags", "Removed / repaired", "Post-clean violations"]]
+for _, r in outlier_dq.iterrows():
+    post = r["post_cleaning_violation_count"]
+    outlier_rows.append([
+        r["quality_issue"],
+        f"{int(r['raw_source_count']):,}",
+        f"{int(r['cleaned_source_flag_count']):,}",
+        f"{int(r['rows_removed_or_repaired']):,}",
+        "0" if pd.isna(post) else f"{int(post):,}",
+    ])
+st += [
+    make_table(outlier_rows, widths=[48*mm, 23*mm, 23*mm, 29*mm, 30*mm]),
+    Spacer(1, 5),
+    p("Category-level GST and price review", "H2x"),
+]
+category_rows = [["Category", "Source rows", "Zero GST", "Inferred GST", ">₹500K price rows", "Review disposition"]]
+for _, r in category_quality.iterrows():
+    category_rows.append([
+        r["product_category"],
+        f"{int(r['raw_rows']):,}",
+        f"{int(r['zero_gst_rows']):,}",
+        pct(r["inferred_gst_rate"], 0),
+        f"{int(r['product_price_over_500k_rows']):,}",
+        r["high_price_review"],
+    ])
+st += [
+    make_table(category_rows, widths=[27*mm, 22*mm, 19*mm, 20*mm, 24*mm, 41*mm]),
+    Spacer(1, 5),
+    p(
+        f"Automated validation: {'PASS' if validation['all_checks_passed'] else 'REVIEW REQUIRED'}. "
+        f"{sum(validation['checks_passed'].values())} checks passed out of {len(validation['checks_passed'])}. "
+        f"There are {price_over_500k_total:,} source products above ₹500,000; all remain flagged for SKU-level review, "
+        "with Furniture treated as category-plausible rather than automatically deleted.",
+        "Bodyx"
+    ),
+    p(
+        "GST rates are inferred from source-data ratios and are not independently validated against statutory tax rules. "
+        "Negative shipping amounts are flagged and repaired because the dataset has no linked refund/adjustment identifier. "
+        "Sessions above 600 minutes are fraud-review indicators, not proof of bot activity. "
+        "The source contains no promised delivery date/SLA, so contractual on-time delivery cannot be measured.",
+        "Smallx"
+    ),
+]
+build_doc(REPORTS/'data-cleaning-report.pdf', st)
 
 # 2) EDA REPORT: 6 main analytical pages.
 st=[]
@@ -189,7 +248,7 @@ st += [p('4. Customer value and time series','H1x'),
 
 # actions and anomalies
 st += [p('5. Anomalies, recommendations, and limitations','H1x'),
-       p('After cleaning, negative final prices, negative GST, negative shipping values, zero GST values, delivery durations above 30 days, and sessions above 600 minutes are absent. There are 108 products priced above ₹50,000; these are retained as plausible category-specific values. No >600-minute session records or >30-day delivery records exist in the actual source.','Bodyx')]
+       p(f'After cleaning, negative final prices, negative GST, negative shipping values, and zero GST values are absent. There are {price_over_500k_total:,} source products priced above ₹500,000; these remain visible through product_price_over_500k_flag for category and SKU review rather than being automatically deleted. Sessions above 600 minutes are retained with session_over_600_flag for fraud review.','Bodyx')]
 rec_rows=[['Priority / recommendation','Evidence and action','Illustrative financial impact']]
 for r in recs:
     if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided top-category refunds (10% scenario)'
