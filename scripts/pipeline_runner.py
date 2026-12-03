@@ -215,6 +215,18 @@ class Runner:
             "python_version": platform.python_version(),
             "platform": platform.platform(),
             "input": self.input_info,
+            "outputs": {
+                "cleaned_dataset": str(self.cleaned),
+                "cleaning_profile": str(self.profile),
+                "processed_audits": str(self.processed),
+                "analysis_tables": str(ROOT / "data" / "analysis"),
+                "visualizations": str(ROOT / "visualizations"),
+                "reports": str(ROOT / "reports"),
+                "executed_notebook": str(self.notebook),
+                "metrics": str(ROOT / "metrics.json"),
+                "recommendations": str(ROOT / "recommendations.json"),
+                "execution_summary": str(self.summary_path)
+            },
             "raw_rows": profile.get("row_count_raw"),
             "cleaned_rows": profile.get("rows_written_cleaned"),
             "duplicate_transaction_ids_removed": profile.get("duplicate_transaction_ids_removed"),
