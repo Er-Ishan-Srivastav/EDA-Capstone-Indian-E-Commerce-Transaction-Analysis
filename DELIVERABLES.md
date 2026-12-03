@@ -1,41 +1,92 @@
 # Capstone Deliverables Manifest
 
-## Required submission items
+This manifest maps the submission requirements directly to repository paths and identifies the one large artifact that must remain local rather than being committed to Git.
 
-| # | File / artifact | What it contains |
-|---:|---|---|
-| 1 | `notebooks/capstone-eda.ipynb` | Fresh, output-free A–H notebook that loads and displays all regenerated business-question tables, the dataset-description audit, and measurement limitations. |
-| 2 | `scripts/audit_dataset_spec.py` | Read-only, chunked audit of the raw CSV against the stated dataset description. |
-| 3 | `scripts/data_cleaning.py` | Chunk-based cleaning pipeline with a JSON audit profile, transformation decisions, and row-level quality flags. |
-| 4 | `scripts/validate_outputs.py` | Validation of the cleaned export, including source-flag consistency for ₹50K/₹500K prices and 5h/10h sessions. |
-| 5 | `scripts/eda_analysis.py` | Full A–H analytical pipeline: summary tables, statistical tests, anomaly counts, scenario calculations, and the 44-question coverage register. |
-| 6 | `scripts/build_reports.py` | Generates the data-quality report, expanded EDA report with question coverage, and executive summary. |
-| 7 | `reports/data-cleaning-report.pdf` | Source quality, cleaning decisions, row counts, validation, category review and limitations. |
-| 8 | `reports/eda-report.pdf` | Business analysis, metrics, financial scenarios, and an explicit summary of available/unavailable questions. |
-| 9 | `reports/executive-summary.pdf` | Management summary with prioritized actions and scenario assumptions. |
-| 10 | `data/processed/ecommerce-transactions-cleaned.csv` | Local, deduplicated cleaned transactions retaining the 30 source columns plus derived metrics and quality flags; excluded from Git due to size. |
+## 1. Code & Analysis
 
-## Supporting analysis and reproducibility assets
+| Checklist item | Required artifact | Status / notes |
+|---|---|---|
+| Jupyter Notebook | `notebooks/capstone-eda.ipynb` | End-to-end notebook with markdown narrative between pipeline stages and A–H analysis sections. It can run audit, tests, cleaning, validation, EDA, chart export, and report generation. |
+| Reusable cleaning script | `scripts/data_cleaning.py` | Modular, chunk-based cleaning and transformation pipeline with configurable input, output, profile, and chunk size. |
+| Cleaned dataset | `data/processed/ecommerce-transactions-cleaned.csv` | Generated locally by the cleaning script. Intentionally excluded from Git because it is a large transaction-level export; include the local file in the final submission through the approved submission channel. |
 
-- `data/processed/dataset_spec_audit.json` - actual source file bytes, row/column counts, duplicate IDs, null counts, numeric ranges, date ranges, categories, anomaly counts, and claim-by-claim comparison.
-- `data/processed/dataset_field_profile.csv` - field-level missingness, inferred type, numeric range and category previews.
-- `data/processed/dataset_description_claim_audit.csv` - each approximate claim from the dataset brief classified as MATCH or MISMATCH / REVIEW.
-- `data/processed/cleaning_profile.json` - raw data profile, category medians, raw anomaly counts, cleaning actions, policies, and derived-field definitions. The cleaned CSV also preserves `shipping_cost_source_value`, `gst_amount_source_value`, and `refund_amount_source_value` for source-value audits.
-- `data/processed/cleaning_decision_log.csv` - cleaning decisions with source counts, affected rows, actions and rationales.
-- `data/processed/raw_category_quality.csv` - category-level zero-GST, >₹50,000, and >₹500,000 price investigations.
-- `data/processed/data_quality_before_after.csv` - source-to-cleaned missingness comparison.
-- `data/processed/data_quality_outliers_before_after.csv` - raw anomaly counts, retained flags, repair/removal counts and remaining violations.
-- `data/processed/validation_report.json` - schema, key, arithmetic, chronology, range and quality-flag checks.
-- `data/analysis/business_question_coverage.csv` - implementation status and source-data limitation for all 44 questions in sections A–H.
-- `data/analysis/` - return timing/reasons, delivery/SLA proxies, payment cross-tabs, regional/category mix, repeat/loyalty/device, category-month trends, SKU price outliers, original shipping-cost quality by category, and negative-shipping source records/return overlap.
-- `visualizations/` - charts grouped by analytical area.
-- `metrics.json` - current totals, tests, scenario estimates and explicit capability flags.
-- `recommendations.json` - prioritized actions with assumptions and impact labels.
-- `tests/test_cleaning_pipeline.py` - regression tests for mixed dates, null delivery, rating imputation, return metadata, invalid prices/discounts, negative shipping, GST, and the new threshold flags.
+## 2. Documentation
 
-## Required execution order
+| Checklist item | Required artifact | Required length |
+|---|---|---:|
+| Data Cleaning Report | `reports/data-cleaning-report.pdf` | 2–3 pages |
+| Exploratory Data Analysis Report | `reports/eda-report.pdf` | 5–7 pages |
+| Executive Summary | `reports/executive-summary.pdf` | 1 page |
 
-Run from the repository root after placing the raw CSV at `data/raw/ecommerce-transactions-raw.csv`:
+The data-cleaning PDF generator uses a compact decision-register layout to keep the report within the 2–3 page requirement. After pulling the latest code, regenerate the PDFs and verify the final page counts before submission. Full row-level cleaning decisions and rationales remain available in `data/processed/cleaning_decision_log.csv`.
+
+## 3. Visualizations
+
+The EDA script generates 13 publication-ready PNG charts, grouped under `visualizations/`:
+
+- `return_analysis/`: category and state return rates, return reasons, seller-rating association.
+- `delivery_analysis/`: delivery duration by buyer state.
+- `payment_analysis/`: payment-mode distribution, including Unknown.
+- `regional_analysis/`: revenue by state.
+- `category_analysis/`: revenue by product category.
+- `customer_analysis/`: historical customer-revenue (CLV proxy) by segment.
+- `time_series/`: monthly and annual revenue, monthly seasonality, weekday/weekend AOV.
+
+See `visualizations/README.md` for the chart index. Delivery within seven days is a proxy only; the source has no promised delivery date or SLA.
+
+## 4. Code Quality & Reproducibility
+
+- Cleaning is chunk-based and does not require loading the full raw source into memory at once.
+- File paths are documented and exposed as command-line arguments where appropriate.
+- The EDA sampling operation uses a fixed `random_state=42`; cleaning and audit transformations are deterministic.
+- Scripts validate required inputs, raise clear file/validation errors, and preserve audit outputs for edge cases.
+- Regression tests are in `tests/test_cleaning_pipeline.py`.
+- The output validator checks schema, transaction uniqueness, arithmetic/ranges, chronology, flags, and reconciliation.
+- Dependencies, including JupyterLab for notebook execution, are listed in `requirements.txt`.
+
+Run tests from the repository root:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The recorded full-pipeline run passed the 3 regression tests and all 28 output-validation checks. Re-run both after any code change that affects cleaning or transformation.
+
+## 5. Repository
+
+The repository contains the required folders and supporting files:
+
+```text
+.
+├── .gitignore
+├── README.md
+├── DELIVERABLES.md
+├── requirements.txt
+├── data/
+│   ├── raw/                 # supplied source CSV; excluded from Git
+│   ├── processed/           # local cleaned export and audit artifacts
+│   └── analysis/            # generated business-question summaries
+├── notebooks/
+│   └── capstone-eda.ipynb
+├── reports/
+│   ├── data-cleaning-report.pdf
+│   ├── eda-report.pdf
+│   └── executive-summary.pdf
+├── scripts/
+│   ├── audit_dataset_spec.py
+│   ├── data_cleaning.py
+│   ├── validate_outputs.py
+│   ├── eda_analysis.py
+│   └── build_reports.py
+├── tests/
+└── visualizations/
+```
+
+`.gitignore` excludes `data/raw/`, the large cleaned transaction CSV, compressed CSV exports, Parquet/Feather files, and local runtime artifacts. Small aggregated analysis tables, report PDFs, code, and documentation remain version-controlled.
+
+## 6. Required execution order
+
+Run these commands from the repository root after placing the supplied raw CSV at `data/raw/ecommerce-transactions-raw.csv`:
 
 ```bash
 python scripts/audit_dataset_spec.py --input data/raw/ecommerce-transactions-raw.csv
@@ -46,10 +97,10 @@ python scripts/eda_analysis.py --cleaned data/processed/ecommerce-transactions-c
 python scripts/build_reports.py
 ```
 
-The audit script is read-only and measures the exact raw file supplied. Cleaning then generates a new profile and cleaned CSV. Validation must pass before using EDA outputs. EDA regenerates all tables, metrics, charts, and recommendations; PDF generation runs last. The raw and cleaned transaction-level CSVs are intentionally excluded from Git.
+Alternatively, open `notebooks/capstone-eda.ipynb` in JupyterLab and run all cells. The notebook executes the same ordered pipeline by default. Set `RUN_PIPELINE = False` only when inspecting already-generated outputs.
 
-## Measurement boundaries
+## 7. Measurement boundaries
 
 Every brief question remains represented in the coverage register. The pipeline reports a supported measure, a clearly labelled proxy/scenario, or a specific unavailable-data reason. Examples of unavailable measures include contractual on-time delivery (no promised date/SLA), actual market penetration (no population denominator), gross profit (no cost-of-goods field), actual distance (no route/km field), festival attribution (no campaign/festival calendar), delay root cause (no carrier/exception reason), and negative-shipping refund classification (no linked adjustment ID).
 
-The main revenue measure follows the project cleaning definition: `final_price × quantity + category-specific inferred GST`. A separate flat 18% scenario follows the assignment formula `final_price × quantity × 1.18`; the two measures are not conflated. Historical three-year customer revenue is labelled historical CLV proxy, and the 20% COD shift is a cost-avoidance scenario rather than realized savings.
+The main revenue measure follows the project cleaning definition: `final_price × quantity + category-specific inferred GST`. A separate flat 18% scenario follows the assignment formula `final_price × quantity × 1.18`; the two measures are not conflated. Historical three-year customer revenue is labelled a historical CLV proxy, and the 20% COD shift is a cost-avoidance scenario rather than realized savings.
