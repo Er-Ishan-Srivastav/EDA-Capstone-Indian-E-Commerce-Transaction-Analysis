@@ -153,6 +153,13 @@ class CleaningPipelineTests(unittest.TestCase):
                 discount_percent=120,
                 final_price=-500,
             ),
+            make_row(
+                "T7",
+                product_price=100000,
+                discount_percent=10,
+                final_price=90000,
+                session_duration_min=301,
+            ),
         ]
         source = pd.DataFrame(rows)
         counters = Counter()
@@ -198,6 +205,11 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertEqual(int(by_id.loc["T3", "gst_zero_source_flag"]), 1)
         self.assertEqual(int(by_id.loc["T3", "session_over_600_flag"]), 1)
         self.assertEqual(int(by_id.loc["T4", "product_price_over_500k_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T4", "product_price_over_50k_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T7", "product_price_over_50k_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T7", "product_price_over_500k_flag"]), 0)
+        self.assertEqual(int(by_id.loc["T7", "session_over_300_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T7", "session_over_600_flag"]), 0)
 
         # Negative product-price rows are dropped.
         self.assertEqual(counters["negative_product_price_rows_dropped"], 1)
