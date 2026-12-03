@@ -309,12 +309,8 @@ def main(argv=None):
     parser.add_argument("--config", default="config/pipeline.json", help="Pipeline configuration file.")
     args = parser.parse_args(argv)
     try:
-        config_path = resolve(ROOT, args.config)
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        Runner(args).__class__  # Keep argparse/config failures explicit before orchestration.
-        RunnerInstance = Runner.__new__(Runner)
-        Runner.__init__(RunnerInstance, args)
-        RunnerInstance.run()
+        runner = Runner(args)
+        runner.run()
         return 0
     except Exception as exc:
         print(f"\\nCAPSTONE PIPELINE: FAILED\\n{exc}", file=sys.stderr)
