@@ -118,7 +118,7 @@ Open `notebooks/capstone-eda.ipynb` for the complete A–H walkthrough. It displ
 10. **Session durations:** values above 600 minutes are retained with session_over_600_flag for fraud/bot review. They are not treated as proof of fraudulent activity.
 11. **GST:** zero and negative source amounts are flagged and the category-level counts are exported. GST is recalculated using category rates inferred from valid source-data ratios (5%, 12%, or 18%); these are dataset-inferred, not independently validated statutory rates.
 12. **Extreme prices and sessions:** prices above ₹50,000 and ₹500,000 are retained with separate review flags. Sessions above 300 minutes (5 hours) and 600 minutes (10 hours) are retained with separate review flags. These thresholds identify candidates for review and do not prove invalidity or bot traffic.
-13. **Return label:** return_flag is the analysis label. In the source, order_status == 'Returned' conflicts with return_flag in 660,212 rows before deduplication, while return reason/date fields align with return_flag. The status field is therefore not used to overwrite the flag.
+13. **Return label:** return_flag is the analysis label. Raw order_status/return_flag conflicts are counted in cleaning_profile.json by the actual run; the status field is not used to overwrite return_flag because the source fields disagree.
 14. **Limitations:** there is no promised_delivery_date/SLA field, so contractual on-time delivery cannot be measured. There is no cost_of_goods field, so true gross profit or margin cannot be calculated.
 ## Validation
 
