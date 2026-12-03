@@ -65,6 +65,7 @@ required_original = {
 }
 required_flags = {
     "delivery_date_missing_flag", "delivery_date_before_transaction_flag",
+    "final_price_negative_source_flag",
     "return_reason_without_return_flag", "return_date_without_return_flag",
     "shipping_cost_negative_flag", "discount_negative_flag", "discount_over_100_flag",
     "session_over_600_flag", "gst_zero_source_flag", "gst_negative_source_flag",
@@ -163,7 +164,7 @@ post_violations = {
 }
 outlier_map = [
     ("Negative product price", "negative_product_price", "negative_product_price_rows_dropped", None),
-    ("Negative source final price", "negative_final_price", "negative_final_price_rows_dropped", None),
+    ("Negative source final price", "negative_final_price", "negative_final_price_source_repaired", "final_price_negative_source_flag"),
     ("Negative discount", "discount_negative", "discount_negative_imputed", "discount_negative_flag"),
     ("Discount above 100%", "discount_over_100", "discount_over_100_imputed", "discount_over_100_flag"),
     ("Negative shipping cost", "negative_shipping_cost", "shipping_cost_negative_imputed", "shipping_cost_negative_flag"),
