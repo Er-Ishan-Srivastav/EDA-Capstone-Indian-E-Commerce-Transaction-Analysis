@@ -81,6 +81,10 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     ret_cat['return_rate']=ret_cat.returns/ret_cat.transactions
     ret_cat=ret_cat.sort_values('return_rate',ascending=False)
     ret_reason=(df[df.return_flag.eq(1)].groupby(['product_category','return_reason'], observed=True).size().rename('returns').reset_index().sort_values('returns',ascending=False))
+    if not ret_reason.empty:
+        ret_reason['category_return_total'] = ret_reason.groupby('product_category').returns.transform('sum')
+        ret_reason['share_within_category'] = ret_reason.returns / ret_reason.category_return_total
+        ret_reason['share_all_returns'] = ret_reason.returns / returned if returned else 0.0
     ret_state=df.groupby('buyer_state',observed=True).agg(transactions=('transaction_id','nunique'),returns=('return_flag','sum')).reset_index()
     ret_state['return_rate']=ret_state.returns/ret_state.transactions
     seller_corr=pointbiserialr(df.return_flag.astype(float), df.seller_rating.astype(float))
@@ -89,13 +93,36 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     ret_days=df.loc[df.return_flag.eq(1),'return_lead_days'].dropna()
     return_day_stats={'n_with_return_date':int(len(ret_days)), 'median_days':float(ret_days.median()) if len(ret_days) else None,
                       'p80_days':float(ret_days.quantile(.8)) if len(ret_days) else None,
-                      'share_within_30d':float((ret_days<=30).mean()) if len(ret_days) else None}
+                      'p90_days':float(ret_days.quantile(.9)) if len(ret_days) else None,
+                      'share_within_30d':float((ret_days<=30).mean()) if len(ret_days) else None,
+                      'share_after_30d':float((ret_days>30).mean()) if len(ret_days) else None,
+                      'optimal_return_window_computable':False}
+    return_timing = (pd.cut(ret_days, bins=[-0.001,7,14,30,np.inf],
+                            labels=['0-7 days','8-14 days','15-30 days','Over 30 days'])
+                     .value_counts(sort=False).rename_axis('return_window').reset_index(name='returns'))
+    return_timing['share_of_returns_with_valid_return_date'] = (
+        return_timing.returns / len(ret_days) if len(ret_days) else 0.0
+    )
 
     # Delivery analytics - use a transparent 7-day proxy, not a claimed SLA.
     delivered=df[df.delivery_days.notna()].copy()
     del_state=delivered.groupby('buyer_state',observed=True).agg(deliveries=('transaction_id','nunique'),avg_delivery_days=('delivery_days','mean'),median_delivery_days=('delivery_days','median'),within_7d_proxy=('delivery_within_7d_proxy','mean')).reset_index()
+    del_state['within_7d_proxy_pct'] = del_state.within_7d_proxy * 100
+    del_state['contractual_on_time_pct'] = np.nan
+    del_state['sla_measurement_status'] = 'Not measurable: promised delivery date/SLA absent'
     del_cat=delivered.groupby('product_category',observed=True).delivery_days.agg(['count','mean','median']).reset_index().rename(columns={'count':'deliveries','mean':'avg_delivery_days','median':'median_delivery_days'})
     cross=delivered.groupby('cross_state_order').delivery_days.agg(['count','mean','median','std']).reset_index()
+    cross['lane_type'] = cross.cross_state_order.map({0:'Same-state proxy',1:'Cross-state proxy'})
+    delivery_delay_state = (delivered.assign(delivery_over_30=delivered.delivery_days.gt(30))
+                            .groupby('buyer_state',observed=True)
+                            .agg(deliveries=('transaction_id','nunique'),
+                                 over_30d_deliveries=('delivery_over_30','sum'),
+                                 pct_over_30d=('delivery_over_30','mean')).reset_index())
+    delivery_delay_category = (delivered.assign(delivery_over_30=delivered.delivery_days.gt(30))
+                               .groupby('product_category',observed=True)
+                               .agg(deliveries=('transaction_id','nunique'),
+                                    over_30d_deliveries=('delivery_over_30','sum'),
+                                    pct_over_30d=('delivery_over_30','mean')).reset_index())
     monthly=delivered.assign(month=delivered.transaction_date.dt.to_period('M').astype(str),monsoon=delivered.transaction_date.dt.month.isin([6,7,8,9])).groupby('monsoon').delivery_days.agg(['count','mean','median']).reset_index()
     monsoon_on=delivered.loc[delivered.transaction_date.dt.month.isin([6,7,8,9]),'delivery_days']
     non_monsoon=delivered.loc[~delivered.transaction_date.dt.month.isin([6,7,8,9]),'delivery_days']
@@ -110,18 +137,64 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     payment_state=pd.crosstab(df.buyer_state,df.payment_mode.astype('string'),normalize='index')
     payment_segment=pd.crosstab(df.customer_segment,df.payment_mode.astype('string'),normalize='index')
     payment_device=pd.crosstab(df.device_type,df.payment_mode.astype('string'),normalize='index')
-    cod_n=int(df.payment_mode.astype('string').eq('Cod').sum())
-    annual_cod=cod_n/3
+    cod_n=int(df.payment_mode.astype('string').str.casefold().eq('cod').sum())
+    calendar_years=max(1,int(df.transaction_date.dt.year.max()-df.transaction_date.dt.year.min()+1))
+    annual_cod=cod_n/calendar_years
     cod_20pct=annual_cod*.20
     cod_savings_low=cod_20pct*50; cod_savings_high=cod_20pct*100
 
     # Regional / category performance
-    region=df.groupby('buyer_state',observed=True).agg(transactions=('transaction_id','nunique'),customers=('user_id','nunique'),revenue=('revenue_incl_gst','sum'),avg_order_value=('revenue_incl_gst','mean'),returns=('return_flag','sum'),return_rate=('return_flag','mean'),avg_customer_rating=('customer_rating','mean'),avg_delivery_days=('delivery_days','mean')).reset_index().sort_values('revenue',ascending=False)
-    category=df.groupby('product_category',observed=True).agg(transactions=('transaction_id','nunique'),revenue=('revenue_incl_gst','sum'),order_value=('order_value','sum'),returns=('return_flag','sum'),return_rate=('return_flag','mean'),avg_customer_rating=('customer_rating','mean'),avg_shipping_cost=('shipping_cost','mean'),gst=('gst_amount','sum')).reset_index().sort_values('revenue',ascending=False)
+    # Preserve two revenue conventions: category-specific inferred GST is the
+    # project default; flat 18% is separately reported because the brief requests it.
+    df['revenue_flat_18pct'] = df['order_value'] * 1.18
+    region=df.groupby('buyer_state',observed=True).agg(
+        transactions=('transaction_id','nunique'),customers=('user_id','nunique'),
+        revenue=('revenue_incl_gst','sum'),avg_order_value=('revenue_incl_gst','mean'),
+        revenue_flat_18pct=('revenue_flat_18pct','sum'),
+        avg_order_value_flat_18pct=('revenue_flat_18pct','mean'),
+        returns=('return_flag','sum'),return_rate=('return_flag','mean'),
+        avg_customer_rating=('customer_rating','mean'),avg_delivery_days=('delivery_days','mean')
+    ).reset_index().sort_values('revenue',ascending=False)
+    region['revenue_share'] = region.revenue / region.revenue.sum()
+    region['customer_count_interpretation'] = 'Distinct transacting user IDs in buyer_state; not market penetration'
+    regional_category_mix=(df.groupby(['buyer_state','product_category'],observed=True)
+                           .agg(transactions=('transaction_id','nunique'),
+                                revenue=('revenue_incl_gst','sum'),
+                                revenue_flat_18pct=('revenue_flat_18pct','sum'))
+                           .reset_index())
+    regional_category_mix['state_revenue_share'] = (
+        regional_category_mix.revenue /
+        regional_category_mix.groupby('buyer_state').revenue.transform('sum')
+    )
+    category=df.groupby('product_category',observed=True).agg(
+        transactions=('transaction_id','nunique'),revenue=('revenue_incl_gst','sum'),
+        revenue_flat_18pct=('revenue_flat_18pct','sum'),
+        order_value=('order_value','sum'),returns=('return_flag','sum'),
+        return_rate=('return_flag','mean'),avg_customer_rating=('customer_rating','mean'),
+        avg_shipping_cost=('shipping_cost','mean'),gst=('gst_amount','sum')
+    ).reset_index().sort_values('revenue',ascending=False)
+    category['revenue_rank'] = np.arange(1, len(category)+1)
     shipping_by_cat=df.groupby('product_category',observed=True).shipping_cost.sum()
     category['shipping_cost_total']=category.product_category.map(shipping_by_cat).astype(float)
     category['pre_cogs_fulfilment_contribution']=category.order_value-category.shipping_cost_total
-    # No COGS exists, so this is deliberately not called gross profit.
+    category['pre_cogs_contribution_margin_pct'] = np.where(
+        category.order_value.gt(0),
+        category.pre_cogs_fulfilment_contribution / category.order_value * 100,
+        np.nan
+    )
+    category['gross_profit_or_margin_status'] = 'Not measurable: cost_of_goods field absent'
+    category_month = (df.assign(year=df.transaction_date.dt.year,
+                                month_num=df.transaction_date.dt.month,
+                                month=df.transaction_date.dt.to_period('M').astype(str))
+                     .groupby(['product_category','year','month_num','month'],observed=True)
+                     .agg(transactions=('transaction_id','nunique'),
+                          revenue=('revenue_incl_gst','sum'),
+                          return_rate=('return_flag','mean'),
+                          avg_customer_rating=('customer_rating','mean'),
+                          avg_shipping_cost=('shipping_cost','mean'))
+                     .reset_index()
+                     .sort_values(['product_category','year','month_num']))
+    # No COGS exists; this contribution proxy is not gross profit.
 
     # Customer segmentation / CLV / repeat purchase behavior.
     user_agg=df.groupby('user_id',dropna=True).agg(orders=('transaction_id','nunique'),clv_revenue=('revenue_incl_gst','sum'),first_purchase=('transaction_date','min'),last_purchase=('transaction_date','max')).reset_index()
@@ -130,7 +203,29 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     seg_clv=user_agg.groupby('segment').agg(customers=('user_id','nunique'),avg_clv=('clv_revenue','mean'),median_clv=('clv_revenue','median'),repeat_customer_rate=('orders',lambda s:(s>1).mean()),avg_orders=('orders','mean')).reset_index()
     seg_txn=df.groupby('customer_segment',observed=True).agg(transactions=('transaction_id','nunique'),aov=('revenue_incl_gst','mean'),return_rate=('return_flag','mean'),rating=('customer_rating','mean')).reset_index()
     loyalty=df[df.loyalty_member.astype('string').ne('Unknown')].groupby('loyalty_member',observed=True).agg(transactions=('transaction_id','nunique'),aov=('revenue_incl_gst','mean'),return_rate=('return_flag','mean'),unique_customers=('user_id','nunique')).reset_index()
+    def resolve_user_loyalty(values):
+        known_values=set(values.astype('string').dropna()) - {'Unknown'}
+        if not known_values: return 'Unknown'
+        if len(known_values)>1: return 'Mixed'
+        return next(iter(known_values))
+    user_loyalty=(df.groupby('user_id',dropna=True).loyalty_member
+                  .agg(resolve_user_loyalty).rename('loyalty_status').reset_index())
+    user_agg=user_agg.merge(user_loyalty,on='user_id',how='left')
+    loyalty_user_metrics=(user_agg.groupby('loyalty_status')
+                          .agg(customers=('user_id','nunique'),
+                               repeat_customer_rate=('orders',lambda s:(s>1).mean()),
+                               avg_orders=('orders','mean'),
+                               avg_historical_clv=('clv_revenue','mean'),
+                               median_historical_clv=('clv_revenue','median'))
+                          .reset_index())
+    user_agg['order_count_band']=pd.cut(user_agg.orders,
+        bins=[0,1,2,5,10,np.inf],
+        labels=['1 order','2 orders','3-5 orders','6-10 orders','>10 orders'])
+    order_frequency=(user_agg.groupby('order_count_band',observed=True)
+                     .agg(customers=('user_id','nunique')).reset_index())
+    order_frequency['customer_share']=order_frequency.customers / order_frequency.customers.sum()
     device=df.groupby(['customer_segment','device_type'],observed=True).size().rename('transactions').reset_index()
+    device['share_within_segment'] = device.transactions / device.groupby('customer_segment').transactions.transform('sum')
 
     # Time series and seasonality
     df['month']=df.transaction_date.dt.to_period('M').astype(str)
@@ -141,12 +236,26 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     month_season['month_name']=pd.to_datetime(month_season.month_num,format='%m').dt.strftime('%b')
     weekday=df.assign(day_type=np.where(df.transaction_date.dt.dayofweek>=5,'Weekend','Weekday')).groupby('day_type').agg(transactions=('transaction_id','nunique'),revenue=('revenue_incl_gst','sum'),aov=('revenue_incl_gst','mean')).reset_index()
     yearly_return=df.assign(year=df.transaction_date.dt.year).groupby('year').return_flag.mean().reset_index(name='return_rate')
+    category_month_returns=(df.assign(year=df.transaction_date.dt.year,
+                                       month_num=df.transaction_date.dt.month,
+                                       month=df.transaction_date.dt.to_period('M').astype(str))
+                            .groupby(['product_category','year','month_num','month'],observed=True)
+                            .agg(transactions=('transaction_id','nunique'),
+                                 returns=('return_flag','sum'),
+                                 return_rate=('return_flag','mean'),
+                                 revenue=('revenue_incl_gst','sum'))
+                            .reset_index()
+                            .sort_values(['product_category','year','month_num']))
 
     # Outlier and data-quality checks on the cleaned data, preserving source flags.
     anomaly={
+        'product_price_over_50000':int(df['product_price_over_50k_flag'].sum()),
         'product_price_over_500000':int(df['product_price_over_500k_flag'].sum()),
         'delivery_days_over_30':int((df.delivery_days>30).sum()),
+        'session_duration_over_300_min':int(df['session_over_300_flag'].sum()),
         'session_duration_over_600_min':int(df['session_over_600_flag'].sum()),
+        'zero_gst_source_flagged':int(df['gst_zero_source_flag'].sum()),
+        'negative_shipping_source_flagged':int(df['shipping_cost_negative_flag'].sum()),
         'zero_gst_rows_after_recalculation':int((df.gst_amount==0).sum()),
         'zero_gst_on_positive_taxable_base':int(((df.gst_amount==0) & ((df.final_price*df.quantity)>0)).sum()),
         'negative_shipping_cost_source_flagged':int(df['shipping_cost_negative_flag'].sum()),
@@ -185,6 +294,18 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'estimated_annual_cod_cost_savings_high_inr':cod_savings_high,
         'refund_value_at_risk_for_returns':refunds,
         'illustrative_10pct_reduction_refund_savings_inr':refunds*.10,
+        'calendar_years_covered':calendar_years,
+        'revenue_flat_18pct_total':float(df.revenue_flat_18pct.sum()),
+        'revenue_flat_18pct_note':'Alternative assignment convention: order_value * 1.18; project default remains category-specific inferred GST',
+        'market_penetration_computable':False,
+        'urban_rural_return_comparison_computable':False,
+        'delivery_distance_km_computable':False,
+        'on_time_sla_by_state_computable':False,
+        'gross_profit_margin_computable':False,
+        'festival_attribution_computable':False,
+        'winter_clothing_return_attribution_computable':False,
+        'delivery_delay_root_cause_computable':False,
+        'negative_shipping_refund_classification_computable':False,
         'top_return_category':str(ret_cat.iloc[0].product_category),
         'top_category_refund_value':float(ret_cat.iloc[0].refund_value),
         'illustrative_top_category_10pct_refund_savings_inr':float(ret_cat.iloc[0].refund_value)*.10,
@@ -193,17 +314,77 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'anomalies_after_cleaning':anomaly,
     })
 
+    # Question coverage is explicit: unavailable questions remain visible with
+    # their exact measurement limitation instead of being dropped or fabricated.
+    coverage_rows = [
+      ('A1','Category return-rate ranking','Answered','return_by_category.csv'),
+      ('A2','Top return reasons by category and share','Answered','return_reasons_by_category.csv'),
+      ('A3','Return-rate differences by state','Partially measurable','State test is available; urban/rural labels are absent'),
+      ('A4','Seller rating vs return likelihood','Answered','Point-biserial correlation and rating-band table; ratings include imputed values'),
+      ('A5','Return timing and 30-day window','Partially measurable','P80 and within/after-30-day shares are available; optimality requires policy, cost and customer-impact data'),
+      ('B1','On-time delivery percentage by state','Not measurable','No promised delivery date or contractual SLA; 7-day proxy is reported separately'),
+      ('B2','Average delivery days by category','Answered','delivery_by_category.csv'),
+      ('B3','Distance impact on delivery time','Partially measurable','Same-state vs cross-state proxy only; no distance in kilometres or route data'),
+      ('B4','Monsoon delivery pattern','Answered','Monsoon vs non-monsoon summary and Mann-Whitney test'),
+      ('B5','Delivery time vs customer rating','Answered','Pearson correlation on delivered orders'),
+      ('C1','Payment mode distribution','Answered','Includes Unknown share'),
+      ('C2','Payment mode adoption by state','Answered','Row-normalized state × payment table'),
+      ('C3','Payment mode by customer segment','Answered','Row-normalized segment × payment table'),
+      ('C4','Payment mode by device type','Answered','Row-normalized device × payment table'),
+      ('C5','Return rate by payment mode','Answered','Payment-specific return rates and chi-square test; Unknown excluded from inferential test'),
+      ('C6','Annual savings from shifting 20% COD to UPI','Scenario only','Assumes ₹50-₹100 avoided handling cost per shifted order; not measured savings'),
+      ('D1','Revenue by state','Answered','Category-specific inferred GST and alternative flat 18% convention both exported'),
+      ('D2','AOV by state','Answered','Category-specific GST and flat 18% AOV both exported'),
+      ('D3','Customer count / market penetration by state','Partially measurable','Distinct transacting user IDs are counted; population/addressable market denominator is absent'),
+      ('D4','Return rate by state','Answered','return_by_state.csv and chi-square'),
+      ('D5','Drivers of top-state performance','Partially measurable','State × category revenue mix, ratings and delivery averages are provided; not causal'),
+      ('D6','Opportunity states','Exploratory only','Low-revenue states are surfaced as candidates; demand, population, competition and margin are absent'),
+      ('E1','Revenue contribution by category','Answered','Revenue, rank and share exported'),
+      ('E2','Profit margin by category','Not measurable','Cost of goods is absent; pre-COGS contribution proxy is not profit'),
+      ('E3','Return rate by category','Answered','category_performance.csv and return_by_category.csv'),
+      ('E4','Customer rating by category','Answered','category_performance.csv'),
+      ('E5','Average shipping cost by category','Answered with caveat','Cleaned shipping values and raw negative-source flags are shown; all-zero values make comparisons non-informative'),
+      ('E6','Seasonal trends by category','Partially measurable','Category × calendar-month revenue and returns available; no festival or season-product tags'),
+      ('F1','AOV by customer segment','Answered','customer_segment_metrics.csv'),
+      ('F2','Return rate by customer segment','Answered','customer_segment_metrics.csv'),
+      ('F3','Repeat purchase behavior','Answered','Per-user distinct transaction count and order-frequency distribution'),
+      ('F4','Historical 3-year CLV by segment','Answered as historical CLV proxy','Observed revenue per user, not predictive lifetime value'),
+      ('F5','Loyalty program and repeat purchase','Partially measurable','User-level repeat rates by observed loyalty label; conflicting Yes/No labels shown as Mixed'),
+      ('F6','Device preference by segment','Answered','Within-segment transaction shares by device'),
+      ('G1','Monthly revenue trend for 2022-2024','Answered','Monthly time series retains year and month'),
+      ('G2','Seasonal peaks / named festivals','Partially measurable','Calendar-month seasonality available; no festival or promotion calendar'),
+      ('G3','Weekend vs weekday effect','Answered','Transaction count, revenue and AOV'),
+      ('G4','Year-over-year growth','Answered','yearly_performance.csv'),
+      ('G5','Return seasonality / winter clothing returns','Partially measurable','Category-month returns available; no product season tag or winter-clothing taxonomy'),
+      ('H1','₹50K+ and ₹500K+ product prices','Partially measurable','Threshold counts and category breakdown; no product name/SKU catalog to verify realism'),
+      ('H2','Deliveries over 30 days and reasons','Partially measurable','Counts by state/category; no carrier, route exception or delay-reason field'),
+      ('H3','Sessions over 5h and 10h','Partially measurable','Both thresholds counted; duration alone cannot prove bot traffic'),
+      ('H4','Zero GST by category','Answered','Raw source zero-GST flags and recalculated positive-taxable-base anomalies'),
+      ('H5','Negative shipping costs / refund classification','Partially measurable','Negative source values are flagged; no adjustment linkage to confirm refunds'),
+    ]
+    coverage = pd.DataFrame(coverage_rows, columns=['question_id','business_question','status','implementation_or_limitation'])
+    save_csv(coverage, tables/'business_question_coverage.csv')
+
     # Save key analytical tables.
     table_map={
+        'return_timing_windows.csv':return_timing,
         'return_by_category.csv':ret_cat,'return_reasons_by_category.csv':ret_reason,
         'return_by_state.csv':ret_state,'return_by_seller_rating_band.csv':ret_by_rating,
         'delivery_by_state.csv':del_state,'delivery_by_category.csv':del_cat,'delivery_cross_state.csv':cross,
+        'delivery_delay_over_30_by_state.csv':delivery_delay_state,
+        'delivery_delay_over_30_by_category.csv':delivery_delay_category,
         'delivery_monsoon_comparison.csv':monthly,'payment_distribution.csv':payment_all,
         'payment_by_mode.csv':payment_known,'payment_by_state_share.csv':payment_state.reset_index(),
         'payment_by_segment_share.csv':payment_segment.reset_index(),'payment_by_device_share.csv':payment_device.reset_index(),
-        'regional_performance.csv':region,'category_performance.csv':category,'customer_clv_by_segment.csv':seg_clv,
-        'customer_segment_metrics.csv':seg_txn,'loyalty_metrics.csv':loyalty,'device_by_segment.csv':device,
-        'monthly_revenue.csv':monthly_rev,'yearly_performance.csv':yearly,'seasonality_by_month.csv':month_season,
+        'regional_performance.csv':region,'regional_category_mix.csv':regional_category_mix,
+        'opportunity_state_candidates.csv':region.tail(5).assign(
+            candidate_status='Exploratory low-revenue candidate; validate market demand before investment'),
+        'category_performance.csv':category,'category_month_performance.csv':category_month,
+        'customer_clv_by_segment.csv':seg_clv,'customer_segment_metrics.csv':seg_txn,
+        'loyalty_metrics.csv':loyalty,'loyalty_user_repeat_metrics.csv':loyalty_user_metrics,
+        'device_by_segment.csv':device,'customer_order_frequency.csv':order_frequency,
+        'monthly_revenue.csv':monthly_rev,'yearly_performance.csv':yearly,
+        'seasonality_by_month.csv':month_season,'category_month_return_seasonality.csv':category_month_returns,
         'weekday_weekend.csv':weekday,'yearly_return_rate.csv':yearly_return,
     }
     for name,tab in table_map.items(): save_csv(tab, tables/name)
