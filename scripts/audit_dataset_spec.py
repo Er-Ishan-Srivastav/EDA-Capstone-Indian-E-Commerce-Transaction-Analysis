@@ -74,6 +74,10 @@ def main() -> None:
     anomaly: Counter = Counter()
     transaction_ids: set[str] = set()
     duplicate_ids = 0
+    product_id_format_bad = 0
+    transaction_id_format_bad = 0
+    category_subcategory_pairs: set[tuple[str, str]] = set()
+    subcategories_by_category: dict[str, set[str]] = {}
     distinct_values = {c: set() for c in CATEGORICAL_COLUMNS}
     numeric_stats = {
         c: {"min": None, "max": None, "non_null": 0}
@@ -115,6 +119,9 @@ def main() -> None:
         if "transaction_id" in chunk:
             ids = chunk["transaction_id"].astype("string").str.strip()
             anomaly["transaction_id_blank"] += int(ids.isna().sum() + ids.eq("").sum())
+            transaction_id_format_bad += int(
+                (ids.notna() & ids.ne("") & ~ids.str.match(r"^TXN_[A-Za-z0-9_-]+$", na=False)).sum()
+            )
             for value in ids.dropna().tolist():
                 if value == "":
                     continue
@@ -122,6 +129,23 @@ def main() -> None:
                     duplicate_ids += 1
                 else:
                     transaction_ids.add(value)
+        if "product_id" in chunk:
+            product_ids = chunk["product_id"].astype("string").str.strip()
+            anomaly["product_id_blank"] += int((product_ids.isna() | product_ids.eq("")).sum())
+            product_id_format_bad += int(
+                (product_ids.notna() & product_ids.ne("") &
+                 ~product_ids.str.match(r"^PID_[A-Za-z0-9_-]+$", na=False)).sum()
+            )
+        if {"product_category", "sub_category"}.issubset(chunk.columns):
+            cats = chunk["product_category"].astype("string").str.strip()
+            subs = chunk["sub_category"].astype("string").str.strip()
+            pair_frame = pd.DataFrame({"category": cats, "sub_category": subs}).dropna()
+            pair_frame = pair_frame[(pair_frame.category.ne("")) & (pair_frame.sub_category.ne(""))]
+            category_subcategory_pairs.update(
+                zip(pair_frame.category.tolist(), pair_frame.sub_category.tolist())
+            )
+            for category_name, group in pair_frame.groupby("category")["sub_category"]:
+                subcategories_by_category.setdefault(category_name, set()).update(group.unique().tolist())
 
         # Source numeric quality claims.
         def num(col):
@@ -139,12 +163,18 @@ def main() -> None:
         shipping = num("shipping_cost")
         refund = num("refund_amount")
         session = num("session_duration_min")
-        return_flag = num("return_flag")
+        return_flag_raw = chunk["return_flag"].astype("string").str.strip().str.casefold() if "return_flag" in chunk else pd.Series(pd.NA, index=chunk.index, dtype="string")
+        return_flag_map = return_flag_raw.map({
+            "1": 1, "yes": 1, "y": 1, "true": 1, "t": 1,
+            "0": 0, "no": 0, "n": 0, "false": 0, "f": 0,
+        })
+        return_flag = return_flag_map.fillna(num("return_flag").where(num("return_flag").isin([0, 1]))).fillna(0)
 
         for key, mask in {
             "negative_user_id": user_id.lt(0),
             "product_price_negative": price.lt(0),
             "product_price_zero": price.eq(0),
+            "product_price_below_500": price.lt(500) & price.notna(),
             "product_price_over_50000": price.gt(50_000),
             "product_price_over_200000": price.gt(200_000),
             "product_price_over_500000": price.gt(500_000),
@@ -155,6 +185,7 @@ def main() -> None:
                 (final_price - price * (1 - discount / 100)).abs().gt(0.01),
             "quantity_zero": qty.eq(0),
             "quantity_negative": qty.lt(0),
+            "quantity_over_100": qty.gt(100),
             "seller_rating_outside_1_5": ~seller_rating.between(1, 5) & seller_rating.notna(),
             "customer_rating_outside_1_5": ~customer_rating.between(1, 5) & customer_rating.notna(),
             "gst_negative": gst.lt(0),
@@ -227,11 +258,15 @@ def main() -> None:
         ("30 original columns", "Column count", len(columns), "Exactly 30 expected", len(columns) == 30),
         ("Transaction ID duplicates ~1.5%", "Duplicate rows %", duplicate_pct, "1.0%-2.0% expected", 1.0 <= duplicate_pct <= 2.0),
         ("Transaction ID NULLs ~5%", "transaction_id missing %", pct(id_nulls, raw_rows), "4%-6% expected", 4 <= pct(id_nulls, raw_rows) <= 6),
+        ("Transaction ID format", "transaction_id_format_bad", transaction_id_format_bad, "0 invalid non-null IDs expected for TXN_ prefix", transaction_id_format_bad == 0),
+        ("Product ID format", "product_id_format_bad", product_id_format_bad, "0 invalid non-null IDs expected for PID_ prefix", product_id_format_bad == 0),
+        ("Sub-category cardinality", "subcategories_by_category", {k: len(v) for k, v in sorted(subcategories_by_category.items())}, "Inspect expected ~5 distinct sub-categories per category", True),
         ("User ID negative IDs ~50", "negative_user_id", int(anomaly["negative_user_id"]), "25-100 expected", 25 <= anomaly["negative_user_id"] <= 100),
         ("User ID NULLs ~2%", "user_id missing %", pct(int(null_counts.get("user_id", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("user_id", 0)), raw_rows) <= 3),
         ("Product ID NULLs ~1%", "product_id missing %", pct(int(null_counts.get("product_id", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("product_id", 0)), raw_rows) <= 1.5),
         ("Product category NULLs ~0.5%", "product_category missing %", pct(int(null_counts.get("product_category", 0)), raw_rows), "0.1%-1.0% expected", 0.1 <= pct(int(null_counts.get("product_category", 0)), raw_rows) <= 1.0),
         ("Product price NULLs ~3%", "product_price missing %", pct(int(null_counts.get("product_price", 0)), raw_rows), "2%-4% expected", 2 <= pct(int(null_counts.get("product_price", 0)), raw_rows) <= 4),
+        ("Product price below ₹500", "product_price_below_500", int(anomaly["product_price_below_500"]), "Review values below nominal range", True),
         ("Product price >₹200K outliers", "product_price_over_200000", int(anomaly["product_price_over_200000"]), "At least one expected", anomaly["product_price_over_200000"] > 0),
         ("Negative discounts ~96K", "discount_negative", int(anomaly["discount_negative"]), "85K-110K expected", 85_000 <= anomaly["discount_negative"] <= 110_000),
         ("Discounts >100% ~96K", "discount_over_100", int(anomaly["discount_over_100"]), "85K-110K expected", 85_000 <= anomaly["discount_over_100"] <= 110_000),
@@ -242,11 +277,16 @@ def main() -> None:
         ("Return flag NULLs ~1%", "return_flag missing %", pct(int(null_counts.get("return_flag", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("return_flag", 0)), raw_rows) <= 1.5),
         ("Transaction date range 2022-01-01 to 2024-12-31", "transaction_date range", f'{date_stats["transaction_date"]["min"]} to {date_stats["transaction_date"]["max"]}', "Exact range claimed", date_stats["transaction_date"]["min"] == "2022-01-01" and date_stats["transaction_date"]["max"] == "2024-12-31"),
         ("Delivery dates missing ~20%", "delivery_date missing %", pct(int(null_counts.get("delivery_date", 0)), raw_rows), "15%-25% expected", 15 <= pct(int(null_counts.get("delivery_date", 0)), raw_rows) <= 25),
+        ("Delivery days NULLs ~20%", "delivery_days missing %", pct(int(null_counts.get("delivery_days", 0)), raw_rows), "15%-25% expected", 15 <= pct(int(null_counts.get("delivery_days", 0)), raw_rows) <= 25),
         ("Delivery before transaction ~40K", "delivery_before_transaction", int(anomaly["delivery_before_transaction"]), "30K-50K expected", 30_000 <= anomaly["delivery_before_transaction"] <= 50_000),
         ("Seller/customer rating NULLs ~10%", "seller/customer rating missing %", (pct(int(null_counts.get("seller_rating", 0)), raw_rows), pct(int(null_counts.get("customer_rating", 0)), raw_rows)), "Each 8%-12% expected", all(8 <= pct(int(null_counts.get(c, 0)), raw_rows) <= 12 for c in ("seller_rating", "customer_rating"))),
         ("Customer segment NULLs ~2%", "customer_segment missing %", pct(int(null_counts.get("customer_segment", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("customer_segment", 0)), raw_rows) <= 3),
+        ("Buyer state NULLs ~1%", "buyer_state missing %", pct(int(null_counts.get("buyer_state", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("buyer_state", 0)), raw_rows) <= 1.5),
         ("GST NULLs ~2%", "gst_amount missing %", pct(int(null_counts.get("gst_amount", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("gst_amount", 0)), raw_rows) <= 3),
         ("Shipping cost NULLs ~1%", "shipping_cost missing %", pct(int(null_counts.get("shipping_cost", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("shipping_cost", 0)), raw_rows) <= 1.5),
+        ("Device type NULLs ~0.5%", "device_type missing %", pct(int(null_counts.get("device_type", 0)), raw_rows), "0%-1% expected", 0 <= pct(int(null_counts.get("device_type", 0)), raw_rows) <= 1),
+        ("Browser type NULLs ~1%", "browser_type missing %", pct(int(null_counts.get("browser_type", 0)), raw_rows), "0%-2% expected", 0 <= pct(int(null_counts.get("browser_type", 0)), raw_rows) <= 2),
+        ("Has-reviews NULLs ~1%", "has_reviews missing %", pct(int(null_counts.get("has_reviews", 0)), raw_rows), "0%-2% expected", 0 <= pct(int(null_counts.get("has_reviews", 0)), raw_rows) <= 2),
         ("Refund mismatch ~3% on returns", "refund_mismatch_gt_0_01_on_returns", int(anomaly["refund_mismatch_gt_0_01_on_returns"]), "Count reported; no exact tolerance in brief", True),
         ("Loyalty member NULLs ~5%", "loyalty_member missing %", pct(int(null_counts.get("loyalty_member", 0)), raw_rows), "3%-7% expected", 3 <= pct(int(null_counts.get("loyalty_member", 0)), raw_rows) <= 7),
         ("Session duration NULLs ~0.5%", "session_duration_min missing %", pct(int(null_counts.get("session_duration_min", 0)), raw_rows), "0%-1% expected", 0 <= pct(int(null_counts.get("session_duration_min", 0)), raw_rows) <= 1),
@@ -331,6 +371,10 @@ def main() -> None:
         "numeric_stats": numeric_stats,
         "date_stats": date_stats,
         "categorical_distinct_values": {k: sorted(v) for k, v in distinct_values.items()},
+        "transaction_id_format_mismatch_count": transaction_id_format_bad,
+        "product_id_format_mismatch_count": product_id_format_bad,
+        "category_subcategory_distinct_pair_count": len(category_subcategory_pairs),
+        "subcategories_per_category": {k: len(v) for k, v in sorted(subcategories_by_category.items())},
         "raw_anomalies": {k: int(v) for k, v in anomaly.items()},
         "detected_dtypes_first_chunk": detected_dtypes,
         "description_claim_audit": claim_rows,
