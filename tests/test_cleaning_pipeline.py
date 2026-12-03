@@ -63,7 +63,7 @@ def reference_medians():
             "customer_rating": {"Books||Maharashtra": 4.8},
         },
         "rating_category_state_counts": {
-            "seller_rating": {"Books||Maharashtra": 50},
+            "seller_rating": {"Books||Delhi": 50},
             "customer_rating": {"Books||Maharashtra": 50},
         },
     }
