@@ -3,12 +3,15 @@
 Run from the repository root with:
     python -m unittest discover -s tests -v
 """
+import json
+import tempfile
 import unittest
 from collections import Counter
+from pathlib import Path
 
 import pandas as pd
 
-from scripts.data_cleaning import clean_chunk, parse_mixed_date
+from scripts.data_cleaning import clean_chunk, parse_mixed_date, run_cleaning
 
 
 def make_row(transaction_id, **overrides):
@@ -74,6 +77,28 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertEqual(parsed.dt.strftime("%Y-%m-%d").tolist(), [
             "2024-01-05", "2024-01-05", "2024-01-05"
         ])
+
+    def test_global_transaction_id_dedup_and_audit_files(self):
+        rows = [
+            make_row("DUP-1"),
+            make_row("DUP-1", product_price=120, final_price=108),
+            make_row("UNIQUE-2"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = root / "raw.csv"
+            cleaned = root / "cleaned.csv"
+            profile = root / "processed" / "cleaning_profile.json"
+            pd.DataFrame(rows).to_csv(raw, index=False)
+
+            result = run_cleaning(str(raw), str(cleaned), str(profile), chunksize=1)
+            output = pd.read_csv(cleaned)
+            self.assertEqual(len(output), 2)
+            self.assertEqual(result["duplicate_transaction_ids_removed"], 1)
+            self.assertTrue((profile.parent / "cleaning_decision_log.csv").exists())
+            self.assertTrue((profile.parent / "raw_category_quality.csv").exists())
+            saved_profile = json.loads(profile.read_text(encoding="utf-8"))
+            self.assertEqual(saved_profile["rows_written_cleaned"], 2)
 
     def test_phase_rules_and_audit_flags(self):
         rows = [
@@ -160,6 +185,8 @@ class CleaningPipelineTests(unittest.TestCase):
         # Bool-like strings are normalized correctly, and high-risk observations are flagged.
         self.assertEqual(int(by_id.loc["T4", "return_flag"]), 1)
         self.assertEqual(int(by_id.loc["T2", "has_reviews"]), 0)
+        self.assertEqual(by_id.loc["T2", "payment_mode"], "Unknown")
+        self.assertEqual(by_id.loc["T1", "loyalty_member"], "Yes")
         self.assertEqual(int(by_id.loc["T3", "gst_zero_source_flag"]), 1)
         self.assertEqual(int(by_id.loc["T3", "session_over_600_flag"]), 1)
         self.assertEqual(int(by_id.loc["T4", "product_price_over_500k_flag"]), 1)
