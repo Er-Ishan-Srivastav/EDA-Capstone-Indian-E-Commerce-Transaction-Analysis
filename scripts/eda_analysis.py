@@ -174,6 +174,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         avg_shipping_cost=('shipping_cost','mean'),gst=('gst_amount','sum')
     ).reset_index().sort_values('revenue',ascending=False)
     category['revenue_rank'] = np.arange(1, len(category)+1)
+    category['revenue_share'] = category.revenue / category.revenue.sum()
     shipping_by_cat=df.groupby('product_category',observed=True).shipping_cost.sum()
     category['shipping_cost_total']=category.product_category.map(shipping_by_cat).astype(float)
     category['pre_cogs_fulfilment_contribution']=category.order_value-category.shipping_cost_total
