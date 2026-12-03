@@ -16,7 +16,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-EXPECTED_COLUMNS = [
+try:
+    from .date_utils import parse_mixed_date
+except ImportError:  # Direct execution: python scripts/audit_dataset_spec.py
+    from date_utils import parse_mixed_date
+
+EXPECTED_COLUMNS = {
     "transaction_id", "user_id", "product_id", "product_category",
     "sub_category", "product_price", "discount_percent", "final_price",
     "quantity", "transaction_date", "payment_mode", "order_status",
@@ -41,11 +46,8 @@ CATEGORICAL_COLUMNS = [
 
 
 def parse_dates(values: pd.Series) -> pd.Series:
-    text = values.astype("string").str.strip()
-    try:
-        return pd.to_datetime(text, format="mixed", dayfirst=True, errors="coerce")
-    except (TypeError, ValueError):
-        return pd.to_datetime(text, dayfirst=True, errors="coerce")
+    """Compatibility alias to the cleaner's shared mixed-date parser."""
+    return parse_mixed_date(values)
 
 
 def pct(count: int, total: int) -> float:
