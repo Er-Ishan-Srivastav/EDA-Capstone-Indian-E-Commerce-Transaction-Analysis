@@ -79,3 +79,9 @@ Raw and processed transaction-level CSVs are excluded from version control. Do n
 Course: PG-DBDA — Statistics & Data Insights Module  
 Institution: C-DAC Kharghar, Navi Mumbai  
 Period covered by the assignment: January 2022 – December 2024
+
+## Publication note
+
+The repository initialization has been completed on `main`. The GitHub-connected publishing workflow in this session can write text files and small source artifacts, but it could not transfer the generated 251 MB archive (the file materialization limit is 100 MB). Consequently, the full previously generated report PDFs, full cleaning/analysis scripts, visualization exports and cleaned CSV have **not** been committed in this pass. The notebook currently serves as an entry-point scaffold and depends on the two pipeline scripts being added from the downloadable project bundle.
+
+Download the full generated bundle from the ChatGPT conversation attachment named `ecommerce-eda-capstone-complete.zip`, extract it locally, and sync its contents into this repository. Keep `data/raw/` and large `data/processed/*.csv` files excluded as configured in `.gitignore`. Do not mistake this repository bootstrap for a complete publication of every bundle file.
