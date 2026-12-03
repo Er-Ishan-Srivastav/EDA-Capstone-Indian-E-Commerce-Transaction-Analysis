@@ -74,6 +74,7 @@ The repository contains the required folders and supporting files:
 │   └── executive-summary.pdf
 ├── scripts/
 │   ├── check_deliverables.py
+│   ├── date_utils.py
 │   ├── audit_dataset_spec.py
 │   ├── data_cleaning.py
 │   ├── validate_outputs.py
@@ -105,4 +106,4 @@ Alternatively, open `notebooks/capstone-eda.ipynb` in JupyterLab and run all cel
 
 Every brief question remains represented in the coverage register. The pipeline reports a supported measure, a clearly labelled proxy/scenario, or a specific unavailable-data reason. Examples of unavailable measures include contractual on-time delivery (no promised date/SLA), actual market penetration (no population denominator), gross profit (no cost-of-goods field), actual distance (no route/km field), festival attribution (no campaign/festival calendar), delay root cause (no carrier/exception reason), and negative-shipping refund classification (no linked adjustment ID).
 
-The main revenue measure follows the project cleaning definition: `final_price × quantity + category-specific inferred GST`. A separate flat 18% scenario follows the assignment formula `final_price × quantity × 1.18`; the two measures are not conflated. Historical three-year customer revenue is labelled a historical CLV proxy, and the 20% COD shift is a cost-avoidance scenario rather than realized savings.
+Regional revenue and AOV use the assignment's required formula `final_price × quantity × 1.18` as the primary D1/D2 measure. The overall and category-level revenue measures use the cleaner's category-specific inferred GST convention; regional outputs retain those GST-based figures as a separately labelled comparison. The recommendation register contains five quantified scenarios, while the one-page executive summary presents the top three. The Better Price Found impact is estimated using category-average refund per return because reason-specific refund totals are unavailable. The portfolio-wide one-percentage-point return-reduction scenario overlaps category-level return scenarios and must not be added to them. Historical three-year customer revenue is labelled a historical CLV proxy, and the 20% COD shift is a cost-avoidance scenario rather than realized savings.
