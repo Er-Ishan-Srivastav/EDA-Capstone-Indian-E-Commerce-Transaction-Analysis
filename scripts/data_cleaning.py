@@ -247,8 +247,8 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     df["return_reason"] = _norm_title(df["return_reason"])
     df["loyalty_member"] = (
         _strip_text(df["loyalty_member"]).str.lower()
-        .map({"yes": "Yes", "y": "Yes", "true": "Yes",
-              "no": "No", "n": "No", "false": "No"})
+        .map({"yes": "Yes", "y": "Yes", "true": "Yes", "1": "Yes",
+              "no": "No", "n": "No", "false": "No", "0": "No"})
         .fillna("Unknown")
     )
     df["buyer_state"] = _norm_state(df["buyer_state"])
