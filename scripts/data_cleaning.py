@@ -103,6 +103,7 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
         category_counts.update(cat.value_counts().to_dict())
 
         numeric = {c: pd.to_numeric(chunk[c], errors="coerce") for c in NUMERIC_COLS}
+        return_binary = _binary_series(chunk["return_flag"])
         valid_rules = {
             "product_price": numeric["product_price"].gt(0),
             "discount_percent": numeric["discount_percent"].between(0, 100),
@@ -140,13 +141,13 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
              parse_mixed_date(chunk["transaction_date"])).sum())
         raw_anomalies["delivery_date_missing"] += int(chunk["delivery_date"].isna().sum())
         raw_anomalies["return_reason_without_return_flag"] += int(
-            (chunk["return_reason"].notna() & numeric["return_flag"].eq(0)).sum()
+            (chunk["return_reason"].notna() & return_binary.eq(0)).sum()
         )
         raw_anomalies["return_date_without_return_flag"] += int(
-            (chunk["return_date"].notna() & numeric["return_flag"].eq(0)).sum())
+            (chunk["return_date"].notna() & return_binary.eq(0)).sum())
         raw_anomalies["return_status_flag_conflicts"] += int(
             ((chunk["order_status"].astype("string").str.strip().str.lower() == "returned") !=
-             (numeric["return_flag"] == 1)).sum())
+             (return_binary == 1)).sum())
         raw_anomalies["product_price_over_500k"] += int(numeric["product_price"].gt(500_000).sum())
         raw_anomalies["session_duration_over_600"] += int(numeric["session_duration_min"].gt(600).sum())
         raw_anomalies["delivery_days_mismatch_gt_0_01"] += int(
@@ -410,7 +411,11 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
     prof.parent.mkdir(parents=True, exist_ok=True)
 
     refs = collect_reference_values(src, chunksize)
-    medians = refs["category_medians"]
+    medians = {
+        **refs["category_medians"],
+        "rating_category_state_medians": refs["rating_category_state_medians"],
+        "rating_category_state_counts": refs["rating_category_state_counts"],
+    }
     counters = Counter()
     seen = set()
     raw_duplicates = 0
