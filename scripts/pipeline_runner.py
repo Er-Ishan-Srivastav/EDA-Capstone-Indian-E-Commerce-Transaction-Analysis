@@ -21,6 +21,12 @@ from nbclient import NotebookClient
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def safe_console_text(value, encoding=None):
+    """Render text safely on legacy Windows consoles without losing log output."""
+    encoding = encoding or getattr(sys.stdout, "encoding", None) or "utf-8"
+    return str(value).encode(encoding, errors="backslashreplace").decode(encoding)
+
+
 class MemorySampler:
     def __init__(self, interval=0.5):
         self.interval = max(0.1, float(interval))
@@ -132,14 +138,21 @@ class Runner:
     def command(self, label, arguments):
         cmd = [sys.executable, "-u", *map(str, arguments)]
         self.logger.info("COMMAND: %s", subprocess.list2cmdline(cmd))
+        child_env = os.environ.copy()
+        # Child scripts may emit ₹ and other Unicode characters. Force a
+        # consistent UTF-8 subprocess stream, then escape only characters that
+        # the parent Windows console cannot represent.
+        child_env["PYTHONIOENCODING"] = "utf-8"
         process = subprocess.Popen(
             cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", bufsize=1
+            text=True, encoding="utf-8", errors="replace", bufsize=1,
+            env=child_env
         )
         assert process.stdout is not None
         for line in process.stdout:
-            print(line, end="", flush=True)
-            self.logger.info("[%s] %s", label, line.rstrip())
+            safe_line = safe_console_text(line)
+            print(safe_line, end="", flush=True)
+            self.logger.info("[%s] %s", label, safe_line.rstrip())
         code = process.wait()
         if code != 0:
             raise RuntimeError(f"{label} failed with exit code {code}. Review {self.log_path}")
