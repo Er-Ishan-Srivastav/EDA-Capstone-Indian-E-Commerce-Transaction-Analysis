@@ -168,14 +168,14 @@ st += [
         "Bodyx"
     ),
 ]
-outlier_rows = [["Quality issue", "Raw rows", "Clean flags", "Removed / repaired", "Post-clean violations"]]
+outlier_rows = [["Quality issue", "Raw rows", "Clean flags", "Affected by action", "Post-clean violations"]]
 for _, r in outlier_dq.iterrows():
     post = r["post_cleaning_violation_count"]
     outlier_rows.append([
         r["quality_issue"],
         f"{int(r['raw_source_count']):,}",
         f"{int(r['cleaned_source_flag_count']):,}",
-        f"{int(r['rows_removed_or_repaired']):,}",
+        f"{int(r['rows_removed_or_repaired_or_flagged']):,}",
         "0" if pd.isna(post) else f"{int(post):,}",
     ])
 st += [
