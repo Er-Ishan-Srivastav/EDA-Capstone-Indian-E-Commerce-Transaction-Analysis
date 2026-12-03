@@ -36,7 +36,7 @@ DATE_COLUMNS = ["transaction_date", "delivery_date", "return_date"]
 CATEGORICAL_COLUMNS = [
     "product_category", "sub_category", "payment_mode", "order_status",
     "return_reason", "buyer_state", "seller_state", "customer_segment",
-    "device_type", "browser_type", "loyalty_member",
+    "device_type", "browser_type", "loyalty_member", "return_flag", "has_reviews",
 ]
 
 
@@ -162,6 +162,14 @@ def main() -> None:
             "shipping_negative": shipping.lt(0),
             "shipping_over_500": shipping.gt(500),
             "refund_negative": refund.lt(0),
+            "refund_mismatch_gt_0_01_on_returns":
+                (return_flag.eq(1) & (refund - final_price * qty).abs().gt(0.01)),
+            "delivery_days_negative": delivery_days.lt(0),
+            "shipping_zero": shipping.eq(0),
+            "shipping_nonzero_when_order_value_over_500":
+                (shipping.gt(0) & (final_price * qty).gt(500)),
+            "shipping_outside_50_200_when_order_value_under_500":
+                (shipping.gt(0) & (final_price * qty).le(500) & ~shipping.between(50, 200)),
             "session_over_300": session.gt(300),
             "session_over_600": session.gt(600),
             "session_over_1200": session.gt(1200),
@@ -220,14 +228,28 @@ def main() -> None:
         ("Transaction ID duplicates ~1.5%", "Duplicate rows %", duplicate_pct, "1.0%-2.0% expected", 1.0 <= duplicate_pct <= 2.0),
         ("Transaction ID NULLs ~5%", "transaction_id missing %", pct(id_nulls, raw_rows), "4%-6% expected", 4 <= pct(id_nulls, raw_rows) <= 6),
         ("User ID negative IDs ~50", "negative_user_id", int(anomaly["negative_user_id"]), "25-100 expected", 25 <= anomaly["negative_user_id"] <= 100),
+        ("User ID NULLs ~2%", "user_id missing %", pct(int(null_counts.get("user_id", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("user_id", 0)), raw_rows) <= 3),
+        ("Product ID NULLs ~1%", "product_id missing %", pct(int(null_counts.get("product_id", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("product_id", 0)), raw_rows) <= 1.5),
+        ("Product category NULLs ~0.5%", "product_category missing %", pct(int(null_counts.get("product_category", 0)), raw_rows), "0.1%-1.0% expected", 0.1 <= pct(int(null_counts.get("product_category", 0)), raw_rows) <= 1.0),
+        ("Product price NULLs ~3%", "product_price missing %", pct(int(null_counts.get("product_price", 0)), raw_rows), "2%-4% expected", 2 <= pct(int(null_counts.get("product_price", 0)), raw_rows) <= 4),
         ("Product price >₹200K outliers", "product_price_over_200000", int(anomaly["product_price_over_200000"]), "At least one expected", anomaly["product_price_over_200000"] > 0),
         ("Negative discounts ~96K", "discount_negative", int(anomaly["discount_negative"]), "85K-110K expected", 85_000 <= anomaly["discount_negative"] <= 110_000),
         ("Discounts >100% ~96K", "discount_over_100", int(anomaly["discount_over_100"]), "85K-110K expected", 85_000 <= anomaly["discount_over_100"] <= 110_000),
         ("Final-price mismatches ~100K", "final_price_formula_mismatch_gt_0_01", int(anomaly["final_price_formula_mismatch_gt_0_01"]), "80K-130K expected", 80_000 <= anomaly["final_price_formula_mismatch_gt_0_01"] <= 130_000),
+        ("Transaction date NULLs ~0.1%", "transaction_date missing %", pct(int(null_counts.get("transaction_date", 0)), raw_rows), "0%-0.5% expected", 0 <= pct(int(null_counts.get("transaction_date", 0)), raw_rows) <= 0.5),
+        ("Payment mode NULLs ~2%", "payment_mode missing %", pct(int(null_counts.get("payment_mode", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("payment_mode", 0)), raw_rows) <= 3),
+        ("Order status NULLs ~1%", "order_status missing %", pct(int(null_counts.get("order_status", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("order_status", 0)), raw_rows) <= 1.5),
+        ("Return flag NULLs ~1%", "return_flag missing %", pct(int(null_counts.get("return_flag", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("return_flag", 0)), raw_rows) <= 1.5),
         ("Transaction date range 2022-01-01 to 2024-12-31", "transaction_date range", f'{date_stats["transaction_date"]["min"]} to {date_stats["transaction_date"]["max"]}', "Exact range claimed", date_stats["transaction_date"]["min"] == "2022-01-01" and date_stats["transaction_date"]["max"] == "2024-12-31"),
         ("Delivery dates missing ~20%", "delivery_date missing %", pct(int(null_counts.get("delivery_date", 0)), raw_rows), "15%-25% expected", 15 <= pct(int(null_counts.get("delivery_date", 0)), raw_rows) <= 25),
         ("Delivery before transaction ~40K", "delivery_before_transaction", int(anomaly["delivery_before_transaction"]), "30K-50K expected", 30_000 <= anomaly["delivery_before_transaction"] <= 50_000),
         ("Seller/customer rating NULLs ~10%", "seller/customer rating missing %", (pct(int(null_counts.get("seller_rating", 0)), raw_rows), pct(int(null_counts.get("customer_rating", 0)), raw_rows)), "Each 8%-12% expected", all(8 <= pct(int(null_counts.get(c, 0)), raw_rows) <= 12 for c in ("seller_rating", "customer_rating"))),
+        ("Customer segment NULLs ~2%", "customer_segment missing %", pct(int(null_counts.get("customer_segment", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("customer_segment", 0)), raw_rows) <= 3),
+        ("GST NULLs ~2%", "gst_amount missing %", pct(int(null_counts.get("gst_amount", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("gst_amount", 0)), raw_rows) <= 3),
+        ("Shipping cost NULLs ~1%", "shipping_cost missing %", pct(int(null_counts.get("shipping_cost", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("shipping_cost", 0)), raw_rows) <= 1.5),
+        ("Refund mismatch ~3% on returns", "refund_mismatch_gt_0_01_on_returns", int(anomaly["refund_mismatch_gt_0_01_on_returns"]), "Count reported; no exact tolerance in brief", True),
+        ("Loyalty member NULLs ~5%", "loyalty_member missing %", pct(int(null_counts.get("loyalty_member", 0)), raw_rows), "3%-7% expected", 3 <= pct(int(null_counts.get("loyalty_member", 0)), raw_rows) <= 7),
+        ("Session duration NULLs ~0.5%", "session_duration_min missing %", pct(int(null_counts.get("session_duration_min", 0)), raw_rows), "0%-1% expected", 0 <= pct(int(null_counts.get("session_duration_min", 0)), raw_rows) <= 1),
         ("Shipping cost >₹500 ~5K", "shipping_cost_over_500", int(anomaly["shipping_over_500"]), "1K-10K expected", 1_000 <= anomaly["shipping_over_500"] <= 10_000),
         ("Session duration >600 min ~0.1%", "session_over_600", int(anomaly["session_over_600"]), "At least one expected", anomaly["session_over_600"] > 0),
     ]
@@ -241,16 +263,53 @@ def main() -> None:
             "status": "MATCH" if passed else "MISMATCH / REVIEW",
         })
 
+    field_spec = {
+        "transaction_id": ("String / transaction key", "UUID-like TXN_ identifier", "~5%"),
+        "user_id": ("Integer", "10,000–500,000", "~2%"),
+        "product_id": ("String", "PID_ identifier", "~1%"),
+        "product_category": ("Categorical", "8 categories: Electronics, Clothing, Books, Home, Sports, Beauty, Groceries, Furniture", "~0.5%"),
+        "sub_category": ("Categorical", "Approximately 5 sub-categories per product category", "Not specified"),
+        "product_price": ("Float / INR", "₹500–₹50,000 nominal; >₹200K flagged as outlier", "~3%"),
+        "discount_percent": ("Numeric / %", "-10 to 120 source range; valid after cleaning 0–100", "~2%"),
+        "final_price": ("Float / INR", "product_price × (1 - discount_percent / 100)", "Formula-derived"),
+        "quantity": ("Integer", "1–1,000; >100 rare", "0 expected"),
+        "transaction_date": ("Date", "2022-01-01 to 2024-12-31", "~0.1%"),
+        "payment_mode": ("Categorical", "COD, UPI, Card, Net Banking, Wallet", "~2%"),
+        "order_status": ("Categorical", "Completed, Pending, Cancelled, Returned", "~1%"),
+        "delivery_date": ("Date", "Not earlier than transaction_date", "~20%"),
+        "delivery_days": ("Numeric / days", "Date difference; 3–15 days nominal", "~20%"),
+        "return_flag": ("Binary", "0 / 1 (or equivalent Yes / No source encoding)", "~1%"),
+        "return_reason": ("Categorical", "Defective, Wrong Item, Quality Issue, Size Mismatch, Changed Mind, Better Price Found", "Null on non-returns"),
+        "return_date": ("Date", "Not earlier than transaction_date", "Null on non-returns"),
+        "seller_rating": ("Float / stars", "1.0–5.0", "~10%"),
+        "customer_rating": ("Float / stars", "1.0–5.0", "~10%"),
+        "buyer_state": ("Categorical", "13 state/region labels", "~1%"),
+        "seller_state": ("Categorical", "Same state/region domain as buyer_state", "Not specified"),
+        "customer_segment": ("Categorical", "Premium, Standard, Basic", "~2%"),
+        "gst_amount": ("Float / INR", "final_price × quantity × category rate (5%, 12%, 18%)", "~2%"),
+        "shipping_cost": ("Float / INR", "₹0 for high-value/free-shipping orders; otherwise ₹50–₹200 per brief", "~1%"),
+        "refund_amount": ("Float / INR", "For return_flag=1 only; compare with final_price × quantity", "Null on non-returns"),
+        "device_type": ("Categorical", "Mobile, Desktop, Tablet", "~0.5%"),
+        "browser_type": ("Categorical", "Chrome, Firefox, Safari, Edge, Opera", "~1%"),
+        "session_duration_min": ("Float / minutes", "5–500 normal; >600 outlier threshold", "~0.5%"),
+        "has_reviews": ("Binary", "0 / 1", "~1%"),
+        "loyalty_member": ("Categorical", "Yes, No", "~5%"),
+    }
     field_rows = []
     for col in EXPECTED_COLUMNS:
+        expected_type, expected_values, expected_missing = field_spec[col]
         field_rows.append({
             "column": col,
+            "expected_type": expected_type,
             "detected_dtype": detected_dtypes.get(col, "MISSING"),
+            "expected_values_or_range": expected_values,
+            "expected_missingness": expected_missing,
             "missing_rows": int(null_counts.get(col, 0)),
             "missing_pct": pct(int(null_counts.get(col, 0)), raw_rows),
             "min": numeric_stats.get(col, {}).get("min"),
             "max": numeric_stats.get(col, {}).get("max"),
             "distinct_non_null_values_preview": " | ".join(sorted(distinct_values[col])[:30]) if col in distinct_values else "",
+            "schema_status": "PRESENT" if col in (expected_present or set()) else "MISSING",
         })
 
     report = {
