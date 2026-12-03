@@ -39,7 +39,7 @@ styles.add(ParagraphStyle(name='Bodyx',fontName=DV_FONT,fontSize=8.2,leading=12,
 styles.add(ParagraphStyle(name='Smallx',fontName=DV_FONT,fontSize=7,leading=9.5,textColor=colors.HexColor('#4B5563'),spaceAfter=3))
 styles.add(ParagraphStyle(name='TableHeadx',fontName=DVB_FONT,fontSize=7.2,leading=9,textColor=colors.white))
 styles.add(ParagraphStyle(name='TableCellx',fontName=DV_FONT,fontSize=7,leading=9,textColor=colors.HexColor('#202833')))
-styles.add(ParagraphStyle(name='DecisionCellx',fontName=DV_FONT,fontSize=6.2,leading=7.2,textColor=colors.HexColor('#202833')))
+styles.add(ParagraphStyle(name='DecisionCellx',fontName=DV_FONT,fontSize=5.6,leading=6.5,textColor=colors.HexColor('#202833')))
 styles.add(ParagraphStyle(name='Calloutx',fontName=DVB_FONT,fontSize=9,leading=13,textColor=colors.HexColor('#1F2937'),backColor=colors.HexColor('#F3F4F6'),borderColor=colors.HexColor('#D1D5DB'),borderWidth=.5,borderPadding=7,spaceBefore=5,spaceAfter=7))
 styles.add(ParagraphStyle(name='CenterSmall',fontName=DV_FONT,fontSize=7,leading=9,textColor=colors.HexColor('#4B5563'),alignment=TA_CENTER))
 
@@ -97,6 +97,7 @@ region=pd.read_csv(ROOT/'data/analysis/regional_performance.csv').sort_values('r
 cat=pd.read_csv(ROOT/'data/analysis/category_performance.csv').sort_values('revenue',ascending=False)
 clv=pd.read_csv(ROOT/'data/analysis/customer_clv_by_segment.csv')
 yearly=pd.read_csv(ROOT/'data/analysis/yearly_performance.csv')
+yearly_return=pd.read_csv(ROOT/'data/analysis/yearly_return_rate.csv')
 pay=pd.read_csv(ROOT/'data/analysis/payment_distribution.csv')
 dq=pd.read_csv(ROOT/'data/processed/data_quality_before_after.csv')
 decision_log=pd.read_csv(ROOT/'data/processed/cleaning_decision_log.csv')
@@ -162,12 +163,6 @@ for _, r in decision_log.iterrows():
     issue_text = str(r["issue"])
     action_text = str(r["action"])
     rationale_text = str(r["rationale"])
-    if len(issue_text) > 54:
-        issue_text = issue_text[:51] + "..."
-    if len(action_text) > 90:
-        action_text = action_text[:87] + "..."
-    if len(rationale_text) > 60:
-        rationale_text = rationale_text[:57] + "..."
     field = f"<b>{r['stage']} — {r['field']}</b><br/>{issue_text}"
     action = f"{action_text}<br/><i>Why:</i> {rationale_text}"
     decision_rows.append([field, f"{int(r['affected_rows']):,}", action])
@@ -244,7 +239,11 @@ st += [make_table(kpi,widths=[38*mm,48*mm,42*mm,35*mm]),Spacer(1,7),p('Methodolo
 
 # returns page
 cat_ret_p = m['category_return_p_value']
-st += [p('1. Return analysis','H1x'),p(f'The overall return rate is {pct(m["return_rate"],2)} ({m["return_count"]:,} returned transactions). {ret_cat.iloc[0].product_category} has the highest category rate ({pct(ret_cat.iloc[0].return_rate,2)}), but category rates range only from {pct(ret_cat.return_rate.min(),2)} to {pct(ret_cat.return_rate.max(),2)}. The category-return chi-square test is not significant (p={cat_ret_p:.3f}), indicating no detectable category association in this dataset.','Bodyx'),
+annual_return_text = '; '.join(
+    f"{int(row.year)}: {pct(row.return_rate,2)}"
+    for row in yearly_return.sort_values('year').itertuples(index=False)
+)
+st += [p('1. Return analysis','H1x'),p(f'The overall return rate is {pct(m["return_rate"],2)} ({m["return_count"]:,} returned transactions). {ret_cat.iloc[0].product_category} has the highest category rate ({pct(ret_cat.iloc[0].return_rate,2)}), but category rates range only from {pct(ret_cat.return_rate.min(),2)} to {pct(ret_cat.return_rate.max(),2)}. The category-return chi-square test is not significant (p={cat_ret_p:.3f}), indicating no detectable category association in this dataset. Annual return rates are {annual_return_text}; the observed series is stable rather than following the brief's illustrative 12%-to-18% increase.','Bodyx'),
        image(ROOT/'visualizations/return_analysis/01_return_rate_by_category.png',width=160*mm,height=60*mm),
        p('Return reasons','H2x'),image(ROOT/'visualizations/return_analysis/02_return_reasons.png',width=160*mm,height=56*mm),
        p(f'Among {m["return_day_stats"]["n_with_return_date"]:,} returned transactions with a valid return date, P80 is {m["return_day_stats"]["p80_days"]:.1f} days and {pct(m["return_day_stats"]["share_within_30d"],1)} occur within 30 days ({pct(m["return_day_stats"]["share_after_30d"],1)} after 30 days). This is timing evidence, not proof that a 30-day policy is economically optimal. State return differences: chi-square p={m["state_return_p_value"]:.3f}, Cramer\'s V={m["state_return_cramers_v"]:.4f}; urban/rural classification is absent. Seller-rating point-biserial r={m["seller_rating_return_point_biserial_r"]:.4f}, p={m["seller_rating_return_p_value"]:.3f}; rating imputation may attenuate this association.','Bodyx'),PageBreak()]
@@ -259,7 +258,7 @@ st += [p('2. Delivery and payment performance','H1x'),
 
 # regional and category
 st += [p('3. Regional and category performance','H1x'),
-       p(f'Maharashtra is the largest market by revenue ({money(region.iloc[0].revenue)}), followed by Delhi ({money(region.iloc[1].revenue)}). Together, these two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)} of revenue, substantially below the concentration described illustratively in the brief. The bottom five states generate {money(region.tail(5).revenue.sum())}; an illustrative 5% uplift there would represent {money(m["illustrative_5pct_uplift_bottom_5_state_revenue_inr"])} of additional revenue, not profit.','Bodyx'),
+       p(f'Regional revenue and AOV follow the assignment formula final_price × quantity × 1.18. Maharashtra is the largest market by this measure ({money(region.iloc[0].revenue)}), followed by Delhi ({money(region.iloc[1].revenue)}). Together, these states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)} of flat-18% revenue, below the concentration described illustratively in the brief. The bottom five states generate {money(region.tail(5).revenue.sum())}; an illustrative 5% uplift would represent {money(m["illustrative_5pct_uplift_bottom_5_state_revenue_inr"])} in additional revenue, not profit. Category-specific inferred-GST values are retained separately for comparison.','Bodyx'),
        image(ROOT/'visualizations/regional_analysis/06_revenue_by_state.png',width=160*mm,height=59*mm),
        p('Category performance','H2x'),image(ROOT/'visualizations/category_analysis/07_revenue_by_category.png',width=160*mm,height=55*mm),
        p(f'Category shipping-cost averages in the cleaned data range from ₹{cat.avg_shipping_cost.min():,.2f} to ₹{cat.avg_shipping_cost.max():,.2f}. Original nonnegative source values are audited separately from cleaned/imputed values: the table below reports source negatives, zeros, >₹500 records, and valid-source averages. Cost of goods sold is absent, so true gross profit or profit margin cannot be calculated.','Bodyx'),
@@ -286,12 +285,12 @@ st += [p('5. Anomalies, recommendations, and limitations','H1x'),
        p(f'After cleaning, negative final prices, negative GST, and negative shipping values are absent. Zero GST is checked against a positive taxable base; zero GST on a zero-priced discounted order is mathematically valid. The raw source audit identified {price_over_50k_total:,} transaction rows above ₹50,000 and {price_over_500k_total:,} above ₹500,000. The EDA separately counts {m["anomalies_after_cleaning"]["unique_product_ids_over_50000"]:,} distinct product IDs above ₹50,000; see product_price_outliers_by_sku.csv for the SKU-level review. Threshold flags preserve them for investigation rather than automatic deletion. Sessions above 300 minutes and 600 minutes are separately retained with review flags; duration alone does not establish bot traffic. There are {m["anomalies_after_cleaning"]["negative_shipping_unique_transactions"]:,} transactions with negative source shipping; {m["anomalies_after_cleaning"]["negative_shipping_rows_also_returned"]:,} are also marked as returns. That overlap is descriptive, not proof that the shipping amounts are refunds; see negative_shipping_source_records.csv. By return flag: {negative_shipping_overlap_text}.','Bodyx')]
 rec_rows=[['Priority / recommendation','Evidence and action','Illustrative financial impact']]
 for r in recs:
-    if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided top-category refunds (10% scenario)'
-    elif r['priority']==2: impact=money(r['illustrative_inr_impact_low'])+'-'+money(r['illustrative_inr_impact_high'])+' annual COD cost savings'
-    else: impact=money(r['illustrative_inr_impact'])+' revenue at 5% uplift in bottom-five states'
-    rec_rows.append([f"{r['priority']}. {r['recommendation']}",f"{r['evidence']} {r['action']}",impact])
-st += [make_table(rec_rows,widths=[43*mm,82*mm,35*mm]),Spacer(1,7),
-       p('Financial estimates are scenario calculations, not forecasts. The return scenario assumes a 10% reduction in the top category&#39;s recorded refund value; COD savings assume ₹50-₹100 cost avoided per converted order; the regional scenario assumes a 5% revenue uplift. Each requires operational validation.','Smallx'),
+    rec_rows.append([f"{r['priority']}. {r['recommendation']}",
+                     f"{r['evidence']} {r['action']}",
+                     r['impact_label']])
+st += [make_table(rec_rows,widths=[38*mm,91*mm,31*mm],
+                  cell_style='DecisionCellx',compact=True),Spacer(1,5),
+       p('All figures are scenarios, not forecasts. The reason-level estimate uses the category-average recorded refund because refund totals are not available by reason. The platform-wide one-percentage-point return scenario overlaps the category scenarios; do not add them. COD savings assume ₹50-₹100 avoided per shifted order. The regional estimate assumes a 5% revenue uplift under the assignment flat-18% formula. None represents realized savings or profit.','Smallx'),
        p('Conclusion','H2x'),p('The strongest conclusion is that the actual dataset is more balanced than the challenge narrative suggests. Return rates, seller ratings, delivery durations, payment modes, and revenue shares exhibit little differentiation. The immediate priority is to validate source-system semantics (especially order status versus return flag), establish measurable delivery SLAs, improve completeness of payment/loyalty capture, and obtain cost data before claiming margin improvements.','Bodyx')]
 coverage_by_section = coverage.assign(section=coverage.question_id.str[0]).groupby('section').agg(
     questions=('question_id','count'),
@@ -309,8 +308,8 @@ st += [PageBreak(),p('6. Business-question coverage and measurement gaps','H1x')
        Spacer(1,7),
        p('Key unavailable measures','H2x'),
        p('Contractual on-time delivery requires a promised delivery date or SLA. Market penetration requires a population or addressable-market denominator. Gross profit requires cost of goods sold. Actual distance requires route or kilometre data. Festival attribution requires a festival/promotion calendar. Delay-root-cause and negative-shipping refund classification require carrier/adjustment linkage. The pipeline reports proxies where defensible and does not substitute those proxies for unavailable measures.','Smallx'),
-       p('Alternative revenue convention','H2x'),
-       p('The project default remains final_price × quantity plus GST calculated using the dataset-inferred category rate. A separate flat-18% comparison is exported because the problem statement explicitly specifies final_price × quantity × 1.18. These conventions are not silently mixed.','Smallx')]
+       p('Revenue conventions','H2x'),
+       p('Regional revenue and AOV use the assignment formula final_price × quantity × 1.18 as the primary measure. Other overall and category analyses retain final_price × quantity plus dataset-inferred category GST; regional outputs preserve that measure as a separate comparison. These formulas are not silently mixed.','Smallx')]
 build_doc(REPORTS/'eda-report.pdf',st)
 
 # 3) ONE-PAGE EXECUTIVE SUMMARY.
@@ -318,12 +317,12 @@ st=[]
 st += [p('Executive Summary','CoverTitle2'),p(f'Indian E-Commerce Transaction Analysis | {m["date_min"]} to {m["date_max"]} | PG-DBDA Capstone','SubTitle2'),
         p(f'<b>{clean_n:,}</b> cleaned transactions | <b>{m["unique_customers"]:,}</b> customers | <b>{money(m["revenue_incl_gst_total"])}</b> revenue incl. GST | <b>{pct(m["return_rate"],2)}</b> return rate','Calloutx'),
         p('What the data says','H1x'),
-        p(f'The actual source profile is compared with the brief in dataset_description_claim_audit.csv. The top two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)} of category-GST revenue. Current row counts and source anomalies are read from the regenerated cleaning profile, not hardcoded challenge assumptions. Order_status/return_flag disagreements total {int(rawanom.get("return_status_flag_conflicts",0)):,} raw rows.','Bodyx')]
+        p(f'The actual source profile is compared with the brief in dataset_description_claim_audit.csv. Using the assignment's flat-18% regional revenue formula, the top two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)}. Current row counts and source anomalies are read from the regenerated cleaning profile, not hardcoded challenge assumptions. Order_status/return_flag disagreements total {int(rawanom.get("return_status_flag_conflicts",0)):,} raw rows.','Bodyx')]
 rows=[['Priority action','Business case','Scenario impact']]
-for r in recs:
-    if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided refund value'
+for r in recs[:3]:
+    if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided refund value (scenario)'
     elif r['priority']==2: impact=f"₹{r['illustrative_inr_impact_low']/100000:.2f}-{r['illustrative_inr_impact_high']/100000:.2f} lakh/year"
-    else: impact=money(r['illustrative_inr_impact'])+' revenue opportunity'
+    else: impact=money(r['illustrative_inr_impact'])+' revenue opportunity (scenario)'
     rows.append([r['recommendation'],r['evidence']+' '+r['action'],impact])
 st += [p('Three recommended actions','H1x'),make_table(rows,widths=[44*mm,79*mm,45*mm]),Spacer(1,7),
        p('Critical measurement gaps','H2x'),
