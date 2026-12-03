@@ -168,7 +168,16 @@ def main() -> None:
             "1": 1, "yes": 1, "y": 1, "true": 1, "t": 1,
             "0": 0, "no": 0, "n": 0, "false": 0, "f": 0,
         })
-        return_flag = return_flag_map.fillna(num("return_flag").where(num("return_flag").isin([0, 1]))).fillna(0)
+        return_flag_numeric = num("return_flag")
+        valid_numeric_return = return_flag_numeric.where(return_flag_numeric.isin([0, 1]))
+        return_flag = return_flag_map.fillna(valid_numeric_return).fillna(0)
+        valid_flag_source = (
+            return_flag_raw.isin(["1","yes","y","true","t","0","no","n","false","f"])
+            | return_flag_numeric.isin([0,1])
+            | return_flag_raw.isna()
+            | return_flag_raw.eq("")
+        )
+        anomaly["return_flag_unrecognized_encoding"] += int((~valid_flag_source).sum())
 
         for key, mask in {
             "negative_user_id": user_id.lt(0),
@@ -260,7 +269,8 @@ def main() -> None:
         ("Transaction ID NULLs ~5%", "transaction_id missing %", pct(id_nulls, raw_rows), "4%-6% expected", 4 <= pct(id_nulls, raw_rows) <= 6),
         ("Transaction ID format", "transaction_id_format_bad", transaction_id_format_bad, "0 invalid non-null IDs expected for TXN_ prefix", transaction_id_format_bad == 0),
         ("Product ID format", "product_id_format_bad", product_id_format_bad, "0 invalid non-null IDs expected for PID_ prefix", product_id_format_bad == 0),
-        ("Sub-category cardinality", "subcategories_by_category", {k: len(v) for k, v in sorted(subcategories_by_category.items())}, "Inspect expected ~5 distinct sub-categories per category", True),
+        ("Sub-category cardinality", "subcategories_by_category", {k: len(v) for k, v in sorted(subcategories_by_category.items())}, "Expected ~5 distinct sub-categories per category", bool(subcategories_by_category) and all(len(v) == 5 for v in subcategories_by_category.values())),
+        ("Product-category cardinality", "casefold product_category labels", len({v.casefold() for v in distinct_values.get("product_category", set())}), "8 categories expected after case-only normalization", len({v.casefold() for v in distinct_values.get("product_category", set())}) == 8),
         ("User ID negative IDs ~50", "negative_user_id", int(anomaly["negative_user_id"]), "25-100 expected", 25 <= anomaly["negative_user_id"] <= 100),
         ("User ID NULLs ~2%", "user_id missing %", pct(int(null_counts.get("user_id", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("user_id", 0)), raw_rows) <= 3),
         ("Product ID NULLs ~1%", "product_id missing %", pct(int(null_counts.get("product_id", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("product_id", 0)), raw_rows) <= 1.5),
@@ -304,7 +314,7 @@ def main() -> None:
         })
 
     field_spec = {
-        "transaction_id": ("String / transaction key", "UUID-like TXN_ identifier", "~5%"),
+        "transaction_id": ("String / transaction key", "TXN_-prefixed identifier (example TXN_0000000001)", "~5%"),
         "user_id": ("Integer", "10,000–500,000", "~2%"),
         "product_id": ("String", "PID_ identifier", "~1%"),
         "product_category": ("Categorical", "8 categories: Electronics, Clothing, Books, Home, Sports, Beauty, Groceries, Furniture", "~0.5%"),
