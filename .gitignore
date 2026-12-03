@@ -1,6 +1,6 @@
-# Source data and transaction-level exports
+# Source data and large transaction-level exports
 /data/raw/
-/data/processed/*.csv
+/data/processed/ecommerce-transactions-cleaned.csv
 /data/processed/*.csv.gz
 *.parquet
 *.feather
