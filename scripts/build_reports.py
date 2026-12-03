@@ -233,7 +233,7 @@ st += [p('Exploratory Data Analysis Report','CoverTitle2'),p(f'Indian E-Commerce
 kpi=[['Transactions','Revenue incl. GST','AOV incl. GST','Return rate'],[f'{clean_n:,}',money(m['revenue_incl_gst_total']),money(m['average_order_value_incl_gst']),pct(m['return_rate'],2)]]
 st += [make_table(kpi,widths=[38*mm,48*mm,42*mm,35*mm]),Spacer(1,7),p('Methodology and interpretation','H2x'),
        p(f'The raw input has {rawn:,} rows; {dupe:,} duplicate transaction IDs are removed. Revenue is defined as product final price × quantity + GST; shipping cost is analyzed separately. Return analyses use return_flag. Missing payment and loyalty values are shown as Unknown. Group differences are tested using chi-square, point-biserial correlation, Pearson correlation, and Mann-Whitney U tests. A p-value should be interpreted alongside effect size.','Bodyx'),
-       p(f'Data caveats: no cost_of_goods field; no promised delivery date/SLA; order_status/return_flag conflicts={int(rawanom.get("return_status_flag_conflicts",0)):,}; raw payment_mode missing={pct(rawnull.get("payment_mode",0),rawn):.2f}%; raw loyalty_member missing={pct(rawnull.get("loyalty_member",0),rawn):.2f}%.','Calloutx'),PageBreak()]
+       p(f'Data caveats: no cost_of_goods field; no promised delivery date/SLA; order_status/return_flag conflicts={int(rawanom.get("return_status_flag_conflicts",0)):,}; raw payment_mode missing={pct(rawnull.get("payment_mode",0)/rawn,2)}; raw loyalty_member missing={pct(rawnull.get("loyalty_member",0)/rawn,2)}.','Calloutx'),PageBreak()]
 
 # returns page
 cat_ret_p = m['category_return_p_value']
@@ -256,7 +256,7 @@ st += [p('3. Regional and category performance','H1x'),
        image(ROOT/'visualizations/regional_analysis/06_revenue_by_state.png',width=160*mm,height=59*mm),
        p('Category performance','H2x'),image(ROOT/'visualizations/category_analysis/07_revenue_by_category.png',width=160*mm,height=55*mm),
        p(f'Category shipping-cost averages in the cleaned data range from ₹{cat.avg_shipping_cost.min():,.2f} to ₹{cat.avg_shipping_cost.max():,.2f}. Original nonnegative source values are audited separately from cleaned/imputed values: the table below reports source negatives, zeros, >₹500 records, and valid-source averages. Cost of goods sold is absent, so true gross profit or profit margin cannot be calculated.','Bodyx'),
-       make_table([['Category','Source <0','Source ₹0','Source >₹500','Valid source avg','Cleaned avg'],
+       make_table([['Category','Source &lt;0','Source ₹0','Source &gt;₹500','Valid source avg','Cleaned avg'],
                     *[[str(r.product_category),f'{int(r.source_negative_rows):,}',f'{int(r.source_zero_rows):,}',
                        f'{int(r.source_over_500_rows):,}',money(r.source_valid_nonnegative_mean,2),money(r.cleaned_shipping_mean,2)]
                       for r in shipping_quality.itertuples(index=False)]],
