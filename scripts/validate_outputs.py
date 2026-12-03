@@ -48,6 +48,8 @@ return_date_on_nonreturn = 0
 rating_out_of_range = 0
 discount_min = float("inf")
 discount_max = float("-inf")
+discount_negative_after = 0
+discount_over_100_after = 0
 max_price_formula_diff = 0.0
 max_delivery_days_diff = 0.0
 product_price_over_500k_by_category = Counter()
@@ -84,6 +86,8 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
 
     discount_min = min(discount_min, float(discount.min()))
     discount_max = max(discount_max, float(discount.max()))
+    discount_negative_after += int(discount.lt(0).sum())
+    discount_over_100_after += int(discount.gt(100).sum())
     negative_product_price += int(price.lt(0).sum())
     negative_final_price += int(final_price.lt(0).sum())
     negative_gst += int(gst.lt(0).sum())
@@ -142,49 +146,51 @@ pd.DataFrame(comparison_rows).sort_values(
     "missing_before", ascending=False
 ).to_csv(PROCESSED / "data_quality_before_after.csv", index=False)
 
-# Raw anomaly counts are compared with preserved source flags / final violations.
+# Compare source anomaly counts with cleaning actions, retained flags, and final violations.
 raw_anomalies = raw_profile.get("raw_anomalies", {})
 actions = raw_profile.get("cleaning_actions", {})
+post_violations = {
+    "Negative product price": negative_product_price,
+    "Negative source final price": negative_final_price,
+    "Negative discount": discount_negative_after,
+    "Discount above 100%": discount_over_100_after,
+    "Negative shipping cost": negative_shipping,
+    "Zero source GST": zero_gst_on_positive_taxable_base,
+    "Negative source GST": negative_gst,
+    "Delivery before transaction": delivery_before_transaction,
+    "Return reason without return flag": return_reason_on_nonreturn,
+    "Return date without return flag": return_date_on_nonreturn,
+}
 outlier_map = [
     ("Negative product price", "negative_product_price", "negative_product_price_rows_dropped", None),
     ("Negative source final price", "negative_final_price", "negative_final_price_rows_dropped", None),
-    ("Negative discount", "discount_negative", None, "discount_negative_flag"),
-    ("Discount above 100%", "discount_over_100", None, "discount_over_100_flag"),
-    ("Negative shipping cost", "negative_shipping_cost", None, "shipping_cost_negative_flag"),
-    ("Zero source GST", "zero_gst", None, "gst_zero_source_flag"),
-    ("Negative source GST", "negative_gst", None, "gst_negative_source_flag"),
-    ("Delivery before transaction", "delivery_before_transaction", None, "delivery_date_before_transaction_flag"),
-    ("Return reason without return flag", "return_reason_without_return_flag", None, "return_reason_without_return_flag"),
-    ("Return date without return flag", "return_date_without_return_flag", None, "return_date_without_return_flag"),
-    ("Session above 600 minutes", "session_duration_over_600", None, "session_over_600_flag"),
-    ("Product price above ₹500,000", "product_price_over_500k", None, "product_price_over_500k_flag"),
+    ("Negative discount", "discount_negative", "discount_negative_imputed", "discount_negative_flag"),
+    ("Discount above 100%", "discount_over_100", "discount_over_100_imputed", "discount_over_100_flag"),
+    ("Negative shipping cost", "negative_shipping_cost", "shipping_cost_negative_imputed", "shipping_cost_negative_flag"),
+    ("Zero source GST", "zero_gst", "gst_zero_source_rows_recalculated", "gst_zero_source_flag"),
+    ("Negative source GST", "negative_gst", "gst_negative_source_rows_recalculated", "gst_negative_source_flag"),
+    ("Delivery before transaction", "delivery_before_transaction", "delivery_before_transaction_cleared", "delivery_date_before_transaction_flag"),
+    ("Return reason without return flag", "return_reason_without_return_flag", "return_reason_removed_from_nonreturn", "return_reason_without_return_flag"),
+    ("Return date without return flag", "return_date_without_return_flag", "return_date_removed_from_nonreturn", "return_date_without_return_flag"),
+    ("Session above 600 minutes", "session_duration_over_600", "session_over_600_flagged_not_dropped", "session_over_600_flag"),
+    ("Product price above ₹500,000", "product_price_over_500k", "product_price_over_500k_flagged", "product_price_over_500k_flag"),
 ]
 outlier_rows = []
-for label, raw_key, dropped_action, flag in outlier_map:
+for label, raw_key, action_key, flag in outlier_map:
     raw_count = int(raw_anomalies.get(raw_key, 0))
-    if dropped_action:
-        affected_cleaning = int(actions.get(dropped_action, 0))
-        preserved_flag_count = 0
-    else:
-        affected_cleaning = 0
-        preserved_flag_count = int(flag_counts.get(flag, 0))
+    action_count = int(actions.get(action_key, 0))
+    preserved_flag_count = int(flag_counts.get(flag, 0)) if flag else 0
     outlier_rows.append({
         "quality_issue": label,
         "raw_source_count": raw_count,
         "cleaned_source_flag_count": preserved_flag_count,
-        "rows_removed_or_repaired": affected_cleaning,
-        "post_cleaning_violation_count": 0 if label in {
-            "Negative product price", "Negative source final price", "Negative discount",
-            "Discount above 100%", "Negative shipping cost", "Zero source GST",
-            "Negative source GST", "Delivery before transaction",
-            "Return reason without return flag", "Return date without return flag",
-        } else None,
+        "rows_removed_or_repaired_or_flagged": action_count,
+        "post_cleaning_violation_count": post_violations.get(label),
         "interpretation": (
-            "Removed" if dropped_action else
-            "Flag retained for review" if flag in {
-                "shipping_cost_negative_flag", "session_over_600_flag",
-                "product_price_over_500k_flag",
-            } else "Source anomaly flag retained"
+            "Removed from cleaned transactions" if action_key.endswith("_dropped") else
+            "Retained and flagged for review" if flag in {
+                "session_over_600_flag", "product_price_over_500k_flag"
+            } else "Repaired; source anomaly flag retained"
         ),
     })
 pd.DataFrame(outlier_rows).to_csv(
