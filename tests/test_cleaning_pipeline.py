@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from scripts.data_cleaning import clean_chunk, parse_mixed_date, run_cleaning
+from scripts.audit_dataset_spec import parse_dates
 
 
 def make_row(transaction_id, **overrides):
@@ -77,6 +78,19 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertEqual(parsed.dt.strftime("%Y-%m-%d").tolist(), [
             "2024-01-05", "2024-01-05", "2024-01-05"
         ])
+
+    def test_shared_audit_and_cleaner_date_parser(self):
+        values = pd.Series([
+            "2024-01-05", "05/01/2024", "05-01-2024",
+            "2024-03-01", "01/03/2024",
+        ])
+        cleaner_dates = parse_mixed_date(values)
+        audit_dates = parse_dates(values)
+        self.assertTrue(cleaner_dates.equals(audit_dates))
+        self.assertEqual(
+            cleaner_dates.dt.strftime("%Y-%m-%d").tolist(),
+            ["2024-01-05", "2024-01-05", "2024-03-01", "2024-03-01", "2024-03-01"],
+        )
 
     def test_global_transaction_id_dedup_and_audit_files(self):
         rows = [
@@ -160,12 +174,20 @@ class CleaningPipelineTests(unittest.TestCase):
                 final_price=90000,
                 session_duration_min=301,
             ),
+            make_row(
+                "T8",
+                return_flag="Yes",
+                return_reason="Quality Issue",
+                return_date="2023-12-31",
+                transaction_date="2024-01-01",
+                refund_amount=-25.0,
+            ),
         ]
         source = pd.DataFrame(rows)
         counters = Counter()
         cleaned = clean_chunk(source, reference_medians(), counters)
 
-        self.assertEqual(set(cleaned["transaction_id"]), {"T1", "T2", "T3", "T4", "T6", "T7"})
+        self.assertEqual(set(cleaned["transaction_id"]), {"T1", "T2", "T3", "T4", "T6", "T7", "T8"})
         by_id = cleaned.set_index("transaction_id")
 
         # Missing delivery timestamps are retained, not assumed to be undelivered.
@@ -198,6 +220,18 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertEqual(int(by_id.loc["T3", "return_date_without_return_flag"]), 1)
         self.assertTrue(pd.isna(by_id.loc["T3", "return_reason"]))
         self.assertTrue(pd.isna(by_id.loc["T3", "return_date"]))
+
+        # Return dates before purchase are cleared and retained as a source anomaly flag.
+        self.assertEqual(int(by_id.loc["T8", "return_date_invalid_flag"]), 1)
+        self.assertTrue(pd.isna(by_id.loc["T8", "return_date"]))
+        self.assertEqual(int(counters["return_before_transaction_cleared"]), 1)
+
+        # Invalid negative refunds preserve their source value and use the documented
+        # full-refund fallback only because this row is marked as returned.
+        self.assertAlmostEqual(float(by_id.loc["T8", "refund_amount_source_value"]), -25.0)
+        self.assertAlmostEqual(float(by_id.loc["T8", "refund_amount"]), 90.0)
+        self.assertEqual(int(counters["negative_refund_cleared"]), 1)
+        self.assertEqual(int(counters["refund_amount_missing_or_invalid_imputed"]), 1)
 
         # Bool-like strings are normalized correctly, and high-risk observations are flagged.
         self.assertEqual(int(by_id.loc["T4", "return_flag"]), 1)
