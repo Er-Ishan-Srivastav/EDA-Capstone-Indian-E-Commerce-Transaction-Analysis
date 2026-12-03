@@ -189,6 +189,32 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     category['revenue_share'] = category.revenue / category.revenue.sum()
     shipping_by_cat=df.groupby('product_category',observed=True).shipping_cost.sum()
     category['shipping_cost_total']=category.product_category.map(shipping_by_cat).astype(float)
+    source_shipping = pd.to_numeric(df.shipping_cost_source_value, errors='coerce')
+    shipping_quality = (df.assign(shipping_source=source_shipping)
+                        .groupby('product_category',observed=True)
+                        .agg(source_negative_rows=('shipping_source',lambda x:x.lt(0).sum()),
+                             source_zero_rows=('shipping_source',lambda x:x.eq(0).sum()),
+                             source_missing_rows=('shipping_source',lambda x:x.isna().sum()),
+                             source_over_500_rows=('shipping_source',lambda x:x.gt(500).sum()),
+                             source_valid_nonnegative_mean=('shipping_source',lambda x:x.where(x.between(0,500)).mean()),
+                             source_valid_nonnegative_median=('shipping_source',lambda x:x.where(x.between(0,500)).median()),
+                             cleaned_shipping_mean=('shipping_cost','mean'))
+                        .reset_index())
+    negative_shipping_source_records = df.loc[
+        df.shipping_cost_negative_flag.eq(1),
+        ['transaction_id','product_category','buyer_state','seller_state',
+         'shipping_cost_source_value','refund_amount_source_value','return_flag','order_status']
+    ].copy()
+    negative_shipping_source_records['classification_status'] = (
+        'Unresolved: no linked shipping adjustment/refund identifier'
+    )
+    negative_shipping_return_comparison = (
+        negative_shipping_source_records.groupby('return_flag',observed=True)
+        .agg(negative_shipping_rows=('transaction_id','nunique'),
+             mean_negative_shipping_amount=('shipping_cost_source_value','mean'),
+             mean_recorded_refund_amount=('refund_amount_source_value','mean'))
+        .reset_index()
+    )
     category['pre_cogs_fulfilment_contribution']=category.order_value-category.shipping_cost_total
     category['pre_cogs_contribution_margin_pct'] = np.where(
         category.order_value.gt(0),
@@ -295,6 +321,9 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
         'zero_gst_rows_after_recalculation':int((df.gst_amount==0).sum()),
         'zero_gst_on_positive_taxable_base':int(((df.gst_amount==0) & ((df.final_price*df.quantity)>0)).sum()),
         'negative_shipping_cost_source_flagged':int(df['shipping_cost_negative_flag'].sum()),
+        'negative_shipping_unique_transactions':int(df.loc[df.shipping_cost_negative_flag.eq(1),'transaction_id'].nunique()),
+        'negative_shipping_rows_also_returned':int((df.shipping_cost_negative_flag.eq(1) & df.return_flag.eq(1)).sum()),
+        'negative_shipping_return_overlap_rate':float(df.loc[df.shipping_cost_negative_flag.eq(1),'return_flag'].mean()) if df.shipping_cost_negative_flag.sum() else None,
         'negative_final_price_rows_after_cleaning':int((df.final_price<0).sum()),
         'discount_negative_source_flagged':int(df['discount_negative_flag'].sum()),
         'discount_over_100_source_flagged':int(df['discount_over_100_flag'].sum()),
@@ -381,7 +410,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
       ('E2','Profit margin by category','Not measurable','Cost of goods is absent; pre-COGS contribution proxy is not profit'),
       ('E3','Return rate by category','Answered','category_performance.csv and return_by_category.csv'),
       ('E4','Customer rating by category','Answered','category_performance.csv'),
-      ('E5','Average shipping cost by category','Answered with caveat','Cleaned shipping values and raw negative-source flags are shown; all-zero values make comparisons non-informative'),
+      ('E5','Average shipping cost by category','Answered with caveat','Cleaned and original nonnegative shipping summaries are exported by category; imputed negative/missing values are separately flagged'),
       ('E6','Seasonal trends by category','Partially measurable','Category × calendar-month revenue and returns available; no festival or season-product tags'),
       ('F1','AOV by customer segment','Answered','customer_segment_metrics.csv'),
       ('F2','Return rate by customer segment','Answered','customer_segment_metrics.csv'),
@@ -398,7 +427,7 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
       ('H2','Deliveries over 30 days and reasons','Partially measurable','Counts by state/category; no carrier, route exception or delay-reason field'),
       ('H3','Sessions over 5h and 10h','Partially measurable','Both thresholds counted; duration alone cannot prove bot traffic'),
       ('H4','Zero GST by category','Answered','Raw source zero-GST flags and recalculated positive-taxable-base anomalies'),
-      ('H5','Negative shipping costs / refund classification','Partially measurable','Negative source values are flagged; no adjustment linkage to confirm refunds'),
+      ('H5','Negative shipping costs / refund classification','Partially measurable','Original negative amounts, refund amounts, return flags and states are exported for investigation; no adjustment linkage can confirm they are refunds'),
     ]
     coverage = pd.DataFrame(coverage_rows, columns=['question_id','business_question','status','implementation_or_limitation'])
     save_csv(coverage, tables/'business_question_coverage.csv')
@@ -419,6 +448,9 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
             candidate_status='Exploratory low-revenue candidate; validate market demand before investment'),
         'category_performance.csv':category,'category_month_performance.csv':category_month,
         'product_price_outliers_by_sku.csv':price_outliers_by_sku,
+        'shipping_cost_quality_by_category.csv':shipping_quality,
+        'negative_shipping_source_records.csv':negative_shipping_source_records,
+        'negative_shipping_return_comparison.csv':negative_shipping_return_comparison,
         'customer_clv_by_segment.csv':seg_clv,'customer_segment_metrics.csv':seg_txn,
         'loyalty_metrics.csv':loyalty,'loyalty_user_repeat_metrics.csv':loyalty_user_metrics,
         'device_by_segment.csv':device,'customer_order_frequency.csv':order_frequency,
