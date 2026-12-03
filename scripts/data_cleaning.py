@@ -336,6 +336,7 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     df["delivery_days"] = derived_delivery_days
 
     # Phase 3: return metadata must be absent on non-return transactions.
+    counters["return_flag_missing_defaulted_zero"] += int(raw_return_flag.isna().sum())
     df["return_flag"] = _binary_series(raw_return_flag)
     nonreturn = df["return_flag"].eq(0)
     reason_conflict = nonreturn & df["return_reason"].notna()
@@ -400,6 +401,7 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     )
     df.loc[df["return_flag"] == 0, "refund_amount"] = np.nan
 
+    counters["has_reviews_missing_defaulted_zero"] += int(raw_has_reviews.isna().sum())
     df["has_reviews"] = _binary_series(raw_has_reviews)
     df["session_duration_min"] = df["session_duration_min"].where(
         df["session_duration_min"].ge(0)
@@ -488,10 +490,11 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          actions.get("rows_with_string_values_normalized", 0),
          "Trim whitespace on every string column; standardize business labels to Title Case and states to canonical names.",
          "Consistent labels prevent duplicate groups caused by case, spacing, or state abbreviations."),
-        ("Phase 2", "return_flag / has_reviews / loyalty_member", "Boolean representation",
-         raw_rows,
-         "Normalize return_flag and has_reviews to int8 0/1; normalize loyalty_member to Yes/No/Unknown.",
-         "Downstream logic requires explicit, consistent boolean labels."),
+        ("Phase 2", "return_flag / has_reviews / loyalty_member", "Boolean representation and missing boolean labels",
+         actions.get("return_flag_missing_defaulted_zero", 0) + actions.get("has_reviews_missing_defaulted_zero", 0) +
+         actions.get("loyalty_member_missing_labeled_unknown", 0),
+         "Normalize return_flag and has_reviews to int8 0/1; default missing flags to 0; normalize loyalty_member to Yes/No/Unknown.",
+         "Downstream logic requires explicit boolean labels; missing loyalty membership remains Unknown rather than being inferred."),
         ("Phase 3", "delivery_date", "Delivery timestamp earlier than transaction",
          actions.get("delivery_before_transaction_cleared", 0),
          "Set delivery_date to missing; retain the transaction and persist delivery_date_before_transaction_flag.",
@@ -505,15 +508,15 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          "Flag negative and >100 values; replace invalid values with the valid category median.",
          "The source has no surcharge field; negative discounts are treated as invalid discounts, not assumed to be surcharges."),
         ("Phase 3", "return_reason", "Return reason present when return_flag=0",
-         refs["raw_anomalies"].get("return_reason_without_return_flag", 0),
+         actions.get("return_reason_removed_from_nonreturn", 0),
          "Clear return_reason and persist return_reason_without_return_flag.",
          "Return metadata must not describe a transaction that is not marked as returned."),
         ("Phase 3", "return_date", "Return date present when return_flag=0",
-         refs["raw_anomalies"].get("return_date_without_return_flag", 0),
+         actions.get("return_date_removed_from_nonreturn", 0),
          "Clear return_date and persist return_date_without_return_flag.",
          "Return metadata must not describe a transaction that is not marked as returned."),
         ("Phase 3", "delivery_days", "Stored duration inconsistent with dates",
-         refs["raw_anomalies"].get("delivery_days_mismatch_gt_0_01", 0),
+         actions.get("delivery_days_mismatch_recalculated", 0),
          "Recalculate delivery_days from delivery_date minus transaction_date; retain null when delivery date is missing.",
          "The date difference is the reproducible source of truth for elapsed delivery duration."),
         ("Phase 4", "shipping_cost", "Negative shipping amount",
