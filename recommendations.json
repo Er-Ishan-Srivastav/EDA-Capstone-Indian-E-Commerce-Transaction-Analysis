@@ -1,0 +1,27 @@
+[
+  {
+    "priority": 1,
+    "recommendation": "Prioritize return prevention in Electronics",
+    "evidence": "Highest observed category return rate: 15.2%; top recorded reasons in this category: Better Price Found, Quality Issue, Size Mismatch.",
+    "action": "Run SKU/seller-level defect audits, tighten product content and packaging checks, then monitor category return rate weekly.",
+    "illustrative_inr_impact": 21119494.249994844,
+    "impact_label": "Potential avoided Electronics refund value if that category's recorded refunds fall 10% (scenario, not forecast)."
+  },
+  {
+    "priority": 2,
+    "recommendation": "Shift a controlled share of COD orders to UPI",
+    "evidence": "COD accounts for 334,121 transactions over the three-year dataset.",
+    "action": "Pilot UPI incentives at checkout for repeat customers and high-COD states; track conversion, cancellation and return guardrails.",
+    "illustrative_inr_impact_low": 1113736.666666667,
+    "illustrative_inr_impact_high": 2227473.333333334,
+    "impact_label": "Annual handling-cost savings scenario for shifting 20% of average annual COD volume at \u20b950-\u20b9100 per shifted order."
+  },
+  {
+    "priority": 3,
+    "recommendation": "Launch a delivery improvement plan for slower states and inter-state lanes",
+    "evidence": "Best revenue state is Maharashtra; lowest-five revenue states are West Bengal, Haryana, Punjab, Rajasthan, Madhya Pradesh. Cross-state delivery averages 9.0 days.",
+    "action": "Set explicit promised-delivery SLAs by lane, segment carrier performance, and instrument exception reasons before claiming on-time delivery.",
+    "illustrative_inr_impact": 123285580.30209528,
+    "impact_label": "Illustrative 5% revenue-uplift scenario across the five lowest-revenue states; requires demand and margin validation."
+  }
+]

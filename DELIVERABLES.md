@@ -1,24 +1,34 @@
-# Deliverables Manifest
+# Capstone Deliverables Manifest
 
-This manifest maps the capstone requirements to repository outputs.
+## Required submission items
 
-| Requirement | Repository path | Notes |
-|---|---|---|
-| Full EDA notebook | `notebooks/capstone-eda.ipynb` | Narrative, transformations, analysis and findings |
-| Reusable data cleaning script | `scripts/data_cleaning.py` | Modular cleaning and validation |
-| Cleaned CSV | `data/processed/ecommerce-transactions-cleaned.csv` | Generated locally; intentionally excluded from Git because of size |
-| Data Cleaning Report | `reports/data-cleaning-report.pdf` | Cleaning rationale and validation evidence |
-| EDA Report | `reports/eda-report.pdf` | Business questions, charts and insights |
-| Executive Summary | `reports/executive-summary.pdf` | Management-facing prioritized recommendations |
-| Visualizations | `visualizations/` | Charts and aggregated analysis tables |
-| Repository documentation | `README.md`, `.gitignore` | Setup, structure and data policy |
+| # | File / artifact | What it contains |
+|---:|---|---|
+| 1 | `notebooks/capstone-eda.ipynb` | Narrative notebook covering the complete cleaning and EDA workflow, key tables, statistical results, charts, and recommendations. |
+| 2 | `scripts/data_cleaning.py` | Chunk-based, reusable cleaning pipeline with documented transformation logic and a JSON audit profile. |
+| 3 | `data/processed/ecommerce-transactions-cleaned.csv` | 2,000,000 deduplicated transactions, retaining the original 30 columns and adding five analytical fields. |
+| 4 | `reports/data-cleaning-report.pdf` | Three-page record of source quality, cleaning decisions, row counts, validation, and limitations. |
+| 5 | `reports/eda-report.pdf` | Six-page business analysis with charts, statistical findings, quantified scenarios, and limitations. |
+| 6 | `reports/executive-summary.pdf` | One-page management summary with three prioritized recommendations and scenario estimates. |
 
-## Reproduction
+## Supporting analysis and reproducibility assets
 
-1. Obtain the original assignment dataset separately and place the extracted CSV at `data/raw/ecommerce-transactions-raw.csv`.
-2. Install dependencies from `requirements.txt`.
-3. Run `python scripts/data_cleaning.py`.
-4. Run `python scripts/eda_analysis.py`.
-5. Open and run `notebooks/capstone-eda.ipynb` as needed.
+- `scripts/eda_analysis.py` - creates 24 analytical summary tables, metrics, 13 charts, and scenario-based recommendations.
+- `scripts/validate_outputs.py` - validates the cleaned output and generates the before/after missingness comparison.
+- `scripts/build_reports.py` - generates the three PDFs from the analytical outputs.
+- `data/processed/cleaning_profile.json` - raw data profile, inferred category medians, cleaning actions, and definitions of derived fields.
+- `data/processed/data_quality_before_after.csv` - missingness comparison for raw vs cleaned columns.
+- `data/processed/validation_report.json` - row, key, schema, arithmetic, and range checks.
+- `data/analysis/` - 24 CSV tables supporting the business questions.
+- `visualizations/` - 13 PNG charts grouped into seven analytical folders, with an index README.
+- `metrics.json` - key totals, statistical tests, and scenario calculations.
+- `recommendations.json` - recommendation register with assumptions and impact labels.
+- `README.md`, `requirements.txt`, `.gitignore` - project setup, dependency, and version-control documentation.
 
-Large raw and processed datasets are intentionally not versioned. This keeps the repository cloneable and avoids publishing transaction-level data. Aggregated outputs, report PDFs and charts are suitable for version control.
+## Actual packaged file count
+
+The package contains **56 files total**: 6 required submission items, 13 chart exports, 24 analytical summary CSVs, and supporting code/configuration/audit assets. The raw source CSV is excluded from the portable project ZIP (it was supplied separately and is excluded from Git by `.gitignore`). The cleaned CSV is included in the complete ZIP so that the notebook and reports can be inspected without rerunning the cleaning stage.
+
+## Important interpretation notes
+
+The actual source does not match several illustrative values in the problem statement. In particular, the measured return rate is 15.03%, payment modes are balanced, the top two states contribute about 27.0% of revenue, and the return category differences are not statistically significant. The data does not include promised delivery dates or cost of goods sold; therefore true SLA on-time delivery and profit margin are not computable.

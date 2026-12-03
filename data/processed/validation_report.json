@@ -1,0 +1,66 @@
+{
+  "cleaned_rows": 2000000,
+  "unique_transaction_ids": 2000000,
+  "column_count": 35,
+  "original_columns_preserved": true,
+  "derived_columns": [
+    "cross_state_order",
+    "delivery_within_7d_proxy",
+    "order_value",
+    "return_lead_days",
+    "revenue_incl_gst"
+  ],
+  "return_count": 300549,
+  "return_rate": 0.1502745,
+  "discount_min": 0.0,
+  "discount_max": 90.0,
+  "negative_final_price_rows": 0,
+  "negative_gst_rows": 0,
+  "negative_shipping_rows": 0,
+  "delivery_before_transaction_rows": 0,
+  "max_abs_final_price_formula_difference": 7.275957614183426e-12,
+  "missing_values_after_cleaning": {
+    "delivery_date": 432027,
+    "delivery_days": 432027,
+    "return_reason": 1699451,
+    "return_date": 1699451,
+    "refund_amount": 1699451,
+    "return_lead_days": 1699451,
+    "delivery_within_7d_proxy": 432027
+  },
+  "category_counts": {
+    "Electronics": 249847,
+    "Groceries": 250168,
+    "Sports": 250227,
+    "Clothing": 250269,
+    "Furniture": 249506,
+    "Beauty": 250512,
+    "Home": 249464,
+    "Books": 250007
+  },
+  "payment_mode_counts": {
+    "Card": 333266,
+    "Upi": 333551,
+    "Unknown": 333422,
+    "Net Banking": 332615,
+    "Cod": 334121,
+    "Wallet": 333025
+  },
+  "loyalty_counts": {
+    "Yes": 665029,
+    "No": 666712,
+    "Unknown": 668259
+  },
+  "checks_passed": {
+    "row_count_is_2m": true,
+    "transaction_ids_unique": true,
+    "original_30_columns_preserved": true,
+    "discounts_in_valid_range": true,
+    "no_negative_final_price": true,
+    "no_negative_gst": true,
+    "no_negative_shipping": true,
+    "no_delivery_before_transaction": true,
+    "final_price_reconciled": true
+  },
+  "all_checks_passed": true
+}

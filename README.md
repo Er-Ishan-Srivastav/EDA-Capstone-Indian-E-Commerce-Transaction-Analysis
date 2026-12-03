@@ -1,87 +1,105 @@
-# Indian E-Commerce Transaction Analysis — EDA Capstone
+# Indian E-Commerce Transaction Analysis (EDA Capstone)
 
-A reproducible exploratory data analysis project for the C-DAC PG-DBDA Statistics & Data Insights capstone. The analysis studies transaction, return, delivery, payment, regional, product, customer, seasonality and data-quality patterns in a large Indian e-commerce dataset.
+A reproducible exploratory data analysis of the supplied Indian e-commerce transaction dataset (January 2022-December 2024), implemented against the actual CSV rather than the approximate figures in the assignment brief.
 
-## Repository status
+## Project outcomes
 
-This repository is being initialized with the documented project structure and analysis assets. Large datasets are intentionally excluded from Git history. Place the supplied raw archive in `data/raw/` (or extract `ecommerce-transactions-raw.csv` there) before running the pipeline.
+- Auditable, chunk-based cleaning of the 2,030,000-row source file.
+- A deduplicated cleaned output containing 2,000,000 transactions, the original 30 columns, and five documented analytical fields.
+- Analysis across returns, delivery, payment methods, regional performance, product categories, customer value, seasonality, and anomalies.
+- Statistical tests, 13 visualizations, 24 analytical summary tables, scenario-based financial estimates, and three PDF reports.
 
-## Project structure
+## Repository layout
 
 ```text
 .
-├── data/
-│   ├── raw/                 # User-supplied source data (not committed)
-│   └── processed/           # Generated cleaned data and validation outputs
-├── notebooks/
-│   └── capstone-eda.ipynb
-├── reports/                 # PDF reports
-├── scripts/                 # Reusable cleaning and analysis scripts
-├── visualizations/          # Exported charts and analysis tables
 ├── README.md
 ├── DELIVERABLES.md
 ├── requirements.txt
-└── .gitignore
+├── .gitignore
+├── metrics.json
+├── recommendations.json
+├── data/
+│   ├── raw/                         # source file; intentionally not tracked
+│   ├── processed/
+│   │   ├── ecommerce-transactions-cleaned.csv
+│   │   ├── cleaning_profile.json
+│   │   ├── data_quality_before_after.csv
+│   │   └── validation_report.json
+│   └── analysis/                    # 24 group-by summaries exported by EDA
+├── notebooks/
+│   └── capstone-eda.ipynb
+├── scripts/
+│   ├── data_cleaning.py
+│   ├── eda_analysis.py
+│   ├── validate_outputs.py
+│   └── build_reports.py
+├── reports/
+│   ├── data-cleaning-report.pdf
+│   ├── eda-report.pdf
+│   └── executive-summary.pdf
+└── visualizations/
+    ├── return_analysis/
+    ├── delivery_analysis/
+    ├── payment_analysis/
+    ├── regional_analysis/
+    ├── category_analysis/
+    ├── customer_analysis/
+    └── time_series/
 ```
 
-## Key outputs
+## Reproduce the analysis
 
-- `notebooks/capstone-eda.ipynb` — narrative notebook containing the end-to-end EDA.
-- `scripts/data_cleaning.py` — reusable cleaning and validation pipeline.
-- `scripts/eda_analysis.py` — grouped analysis and visualization generation.
-- `data/processed/ecommerce-transactions-cleaned.csv` — generated cleaned data (not committed due to size).
-- `reports/` — Data Cleaning Report, EDA Report and Executive Summary.
-- `visualizations/` — exported charts and supporting tables.
-
-## Setup
-
-Python 3.10+ is recommended.
+Python 3.10+ is recommended. Install dependencies:
 
 ```bash
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Place the source CSV at `data/raw/ecommerce-transactions-raw.csv`, then run:
+Place the original CSV at `data/raw/ecommerce-transactions-raw.csv`. The input file is not committed because it is large and was provided separately.
+
+Run the cleaning pipeline:
 
 ```bash
-python scripts/data_cleaning.py
-python scripts/eda_analysis.py
-jupyter lab notebooks/capstone-eda.ipynb
+python scripts/data_cleaning.py \
+  --input data/raw/ecommerce-transactions-raw.csv \
+  --output data/processed/ecommerce-transactions-cleaned.csv \
+  --profile data/processed/cleaning_profile.json
 ```
 
-Consult each script's `--help` output for supported path and execution options.
+Run the EDA and export tables, metrics, and charts:
 
-## Analytical scope
+```bash
+python scripts/eda_analysis.py \
+  --cleaned data/processed/ecommerce-transactions-cleaned.csv \
+  --profile data/processed/cleaning_profile.json \
+  --outdir .
+```
 
-1. Return behaviour and return reasons
-2. Delivery duration and interstate patterns
-3. Payment mode distribution and adoption
-4. State-level revenue and customer distribution
-5. Category-level revenue, ratings and returns
-6. Customer segment, repeat purchase and lifetime-value proxies
-7. Monthly, yearly and seasonal trends
-8. Outlier and data-quality investigation
+Validate the cleaned export and generate the before/after data-quality table, then build the PDF reports:
 
-## Interpretation and limitations
+```bash
+python scripts/validate_outputs.py
+python scripts/build_reports.py
+```
 
-Findings are derived from the supplied dataset, not assumed from the illustrative expectations in the assignment. Missing or inconsistent source fields are documented. The dataset does not contain every variable needed for all requested metrics (for example, cost of goods and promised delivery dates); where a metric cannot be calculated reliably, it is labelled as unavailable or represented only by a clearly stated proxy. Financial scenarios are assumptions, not audited savings or realized impact.
+Open `notebooks/capstone-eda.ipynb` for the narrative walkthrough and selected results. The notebook can optionally rerun the cleaning and EDA scripts. See `DELIVERABLES.md` for the submission manifest.
 
-## Data and Git policy
+## Data handling decisions that affect interpretation
 
-Raw and processed transaction-level CSVs are excluded from version control. Do not commit customer-level or transaction-level records. Keep reproducible scripts, notebooks, reports, aggregated tables and charts in the repository. See `.gitignore` and `DELIVERABLES.md`.
+1. **Deduplication:** `transaction_id` is the primary key; the first occurrence is retained.
+2. **Return label:** `return_flag` is the analysis label. In the source, `order_status == 'Returned'` conflicts with `return_flag` in 660,212 rows before deduplication, while the return reason/date fields align with `return_flag`. The status field is therefore not used to overwrite the flag.
+3. **Missing payment and loyalty values:** these are represented as `Unknown`, rather than imputed to a most common class.
+4. **Price reconciliation:** invalid discounts outside 0-100% are replaced with the valid category median, and `final_price` is recalculated as `product_price * (1 - discount_percent / 100)`.
+5. **GST:** category rates are inferred from the median valid `gst_amount / (final_price * quantity)` ratio in the supplied data (5%, 12%, or 18%). This is a dataset-derived cleaning rule, not external tax advice.
+6. **Delivery:** delivery dates before transaction dates are cleared and `delivery_days` is recomputed. No promised delivery date or SLA is provided, so `delivery_within_7d_proxy` is an explicitly illustrative proxy, not a measured contractual on-time rate.
+7. **Profitability:** there is no `cost_of_goods` field. True gross profit or profit margin cannot be calculated; reports show merchandise value, tax, shipping, and a pre-COGS fulfilment contribution proxy separately.
+8. **Scenario estimates:** COD savings and business uplift scenarios are assumption-based estimates. They are not forecasts or realized savings.
 
-## Academic context
+## Validation
 
-Course: PG-DBDA — Statistics & Data Insights Module  
-Institution: C-DAC Kharghar, Navi Mumbai  
-Period covered by the assignment: January 2022 – December 2024
+The cleaning profile records source row count, missingness, raw anomalies, duplicate counts, per-column transformations, and the number of rows written. `validation_report.json` records the final structural and arithmetic checks; `data_quality_before_after.csv` compares raw and cleaned missingness. The analysis outputs include `metrics.json`, `recommendations.json`, statistical test results, and supporting group-by tables under `data/analysis/`.
 
-## Publication note
+## Data privacy and version control
 
-The repository initialization has been completed on `main`. The GitHub-connected publishing workflow in this session can write text files and small source artifacts, but it could not transfer the generated 251 MB archive (the file materialization limit is 100 MB). Consequently, the full previously generated report PDFs, full cleaning/analysis scripts, visualization exports and cleaned CSV have **not** been committed in this pass. The notebook currently serves as an entry-point scaffold and depends on the two pipeline scripts being added from the downloadable project bundle.
-
-Download the full generated bundle from the ChatGPT conversation attachment named `ecommerce-eda-capstone-complete.zip`, extract it locally, and sync its contents into this repository. Keep `data/raw/` and large `data/processed/*.csv` files excluded as configured in `.gitignore`. Do not mistake this repository bootstrap for a complete publication of every bundle file.
+Raw and processed transaction-level CSVs are excluded from Git by `.gitignore`. Share the dataset only through approved, access-controlled channels. The analytical scripts, notebook, reports, and small summary tables are suitable for version control.

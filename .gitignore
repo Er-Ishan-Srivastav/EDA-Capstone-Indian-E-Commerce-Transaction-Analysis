@@ -1,24 +1,17 @@
-# Python
+# Source data and transaction-level exports
+/data/raw/
+/data/processed/*.csv
+/data/processed/*.csv.gz
+*.parquet
+*.feather
+
+# Local runtime artifacts
+.ipynb_checkpoints/
 __pycache__/
 *.py[cod]
-.venv/
-venv/
-.ipynb_checkpoints/
-
-# Environment and editor
-.env
-.vscode/
-.idea/
-
-# Large source and generated datasets
-/data/raw/*
-!/data/raw/.gitkeep
-/data/processed/*.csv
-/data/processed/*.parquet
-/data/processed/*.xlsx
-
-# Temporary files
-*.tmp
-*.log
 .DS_Store
 Thumbs.db
+*.log
+
+# Generated outputs (uncomment if you prefer to version only code)
+# /visualizations/**/*.png

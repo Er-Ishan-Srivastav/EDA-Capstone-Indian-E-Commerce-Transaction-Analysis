@@ -1,0 +1,10 @@
+customer_segment,device_type,transactions
+Basic,Desktop,222198
+Basic,Mobile,222232
+Basic,Tablet,222154
+Premium,Desktop,222570
+Premium,Mobile,222679
+Premium,Tablet,222456
+Standard,Desktop,221769
+Standard,Mobile,222187
+Standard,Tablet,221755
