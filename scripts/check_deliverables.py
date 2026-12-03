@@ -26,7 +26,11 @@ required_files = [
     ".gitignore",
     "requirements.txt",
     "DELIVERABLES.md",
+    "main.py",
+    "config/pipeline.json",
+    "execution_summary.json",
     "notebooks/capstone-eda.ipynb",
+    "scripts/pipeline_runner.py",
     "scripts/data_cleaning.py",
     "scripts/date_utils.py",
     "scripts/eda_analysis.py",
@@ -148,6 +152,27 @@ else:
     record("Raw date chronology: audit/cleaner counts agree", False,
            "raw dataset audit or cleaning profile is missing")
 
+# The one-command runner must leave a usable, successful execution summary.
+summary_path = ROOT / "execution_summary.json"
+if summary_path.is_file():
+    try:
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        runtime_ok = (
+            summary.get("status") == "FINAL_VALIDATION_PENDING"
+            or summary.get("status") == "SUCCESS"
+        ) and summary.get("total_runtime_seconds") is not None
+        log_path = ROOT / summary.get("execution_log", "")
+        record(
+            "Pipeline execution summary and log",
+            runtime_ok and bool(summary.get("execution_log")) and log_path.is_file(),
+            f"status={summary.get('status')}; runtime={summary.get('total_runtime_seconds')}s; "
+            f"log_present={log_path.is_file()}",
+        )
+    except (OSError, json.JSONDecodeError, TypeError) as exc:
+        record("Pipeline execution summary and log", False, str(exc))
+else:
+    record("Pipeline execution summary and log", False, "execution_summary.json is missing")
+
 # Notebook structure: valid JSON, narrative cells, executable stages, no saved outputs.
 notebook_path = ROOT / "notebooks/capstone-eda.ipynb"
 if notebook_path.is_file():
@@ -159,7 +184,25 @@ if notebook_path.is_file():
         code_sources = "\n".join(
             "".join(cell.get("source", [])) for cell in code_cells
         )
-        outputs_empty = all(not cell.get("outputs") for cell in code_cells)
+        all_code_executed = all(cell.get("execution_count") is not None for cell in code_cells)
+        no_empty_code_cells = all("".join(cell.get("source", [])).strip() for cell in code_cells)
+        error_outputs = [
+            output for cell in code_cells for output in cell.get("outputs", [])
+            if output.get("output_type") == "error"
+        ]
+        chart_outputs = sum(
+            1 for cell in code_cells for output in cell.get("outputs", [])
+            if "image/png" in output.get("data", {})
+        )
+        html_table_outputs = sum(
+            1 for cell in code_cells for output in cell.get("outputs", [])
+            if "<table" in str(output.get("data", {}).get("text/html", "")).lower()
+        )
+        interpretation_count = sum(
+            cell.get("cell_type") == "markdown"
+            and "### Interpretation" in "".join(cell.get("source", []))
+            for cell in cells
+        )
         required_stages = [
             "audit_dataset_spec.py",
             "unittest",
@@ -176,8 +219,14 @@ if notebook_path.is_file():
             f"{len(cells)} cells; {markdown_count} markdown; {len(code_cells)} code; "
             f"all pipeline stages present={stages_present}",
         )
-        record("Notebook: clean committed state", outputs_empty,
-               "all code-cell outputs are empty" if outputs_empty else "saved outputs found")
+        record(
+            "Notebook: executed with saved outputs",
+            all_code_executed and no_empty_code_cells and not error_outputs
+            and chart_outputs >= 13 and html_table_outputs >= 8 and interpretation_count >= 8,
+            f"executed cells={sum(cell.get('execution_count') is not None for cell in code_cells)}/{len(code_cells)}; "
+            f"chart outputs={chart_outputs}; HTML table outputs={html_table_outputs}; "
+            f"interpretations={interpretation_count}; errors={len(error_outputs)}",
+        )
     except (OSError, json.JSONDecodeError, TypeError) as exc:
         record("Notebook: valid JSON", False, str(exc))
 
