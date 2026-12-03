@@ -89,7 +89,7 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertTrue(cleaner_dates.equals(audit_dates))
         self.assertEqual(
             cleaner_dates.dt.strftime("%Y-%m-%d").tolist(),
-            ["2024-01-05", "2024-01-05", "2024-03-01", "2024-03-01", "2024-03-01"],
+            ["2024-01-05", "2024-01-05", "2024-01-05", "2024-03-01", "2024-03-01"],
         )
 
     def test_global_transaction_id_dedup_and_audit_files(self):
@@ -231,7 +231,8 @@ class CleaningPipelineTests(unittest.TestCase):
         self.assertAlmostEqual(float(by_id.loc["T8", "refund_amount_source_value"]), -25.0)
         self.assertAlmostEqual(float(by_id.loc["T8", "refund_amount"]), 90.0)
         self.assertEqual(int(counters["negative_refund_cleared"]), 1)
-        self.assertEqual(int(counters["refund_amount_missing_or_invalid_imputed"]), 1)
+        self.assertEqual(int(counters["refund_amount_missing_or_invalid_imputed"]), 2)
+        self.assertAlmostEqual(float(by_id.loc["T4", "refund_amount"]), 90.0)
 
         # Bool-like strings are normalized correctly, and high-risk observations are flagged.
         self.assertEqual(int(by_id.loc["T4", "return_flag"]), 1)
