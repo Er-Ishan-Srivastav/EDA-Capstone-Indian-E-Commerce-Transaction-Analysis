@@ -130,7 +130,7 @@ def collect_reference_values(input_path: Path, chunksize: int = 100_000):
         raw_anomalies["delivery_before_transaction"] += int(
             (parse_mixed_date(chunk["delivery_date"]) <
              parse_mixed_date(chunk["transaction_date"])).sum())
-        raw_anomalies["return_before_transaction"] += int(
+        raw_anomalies["return_date_before_transaction"] += int(
             (parse_mixed_date(chunk["return_date"]) <
              parse_mixed_date(chunk["transaction_date"])).sum()
         )
