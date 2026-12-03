@@ -130,7 +130,7 @@ class Runner:
         return result
 
     def command(self, label, arguments):
-        cmd = [sys.executable, *map(str, arguments)]
+        cmd = [sys.executable, "-u", *map(str, arguments)]
         self.logger.info("COMMAND: %s", subprocess.list2cmdline(cmd))
         process = subprocess.Popen(
             cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
