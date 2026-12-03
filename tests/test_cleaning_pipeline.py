@@ -1,0 +1,172 @@
+"""Focused regression tests for the five-phase cleaning rules.
+
+Run from the repository root with:
+    python -m unittest discover -s tests -v
+"""
+import unittest
+from collections import Counter
+
+import pandas as pd
+
+from scripts.data_cleaning import clean_chunk, parse_mixed_date
+
+
+def make_row(transaction_id, **overrides):
+    row = {
+        "transaction_id": transaction_id,
+        "user_id": 1,
+        "product_id": f"SKU-{transaction_id}",
+        "product_category": "Books",
+        "sub_category": "General",
+        "payment_mode": "UPI",
+        "order_status": "Delivered",
+        "return_reason": None,
+        "buyer_state": "MH",
+        "seller_state": "DL",
+        "customer_segment": "Regular",
+        "device_type": "Mobile",
+        "browser_type": "Chrome",
+        "loyalty_member": "yes",
+        "transaction_date": "2024-01-01",
+        "delivery_date": "2024-01-05",
+        "return_date": None,
+        "product_price": 100.0,
+        "discount_percent": 10.0,
+        "final_price": 90.0,
+        "quantity": 1,
+        "delivery_days": 4.0,
+        "return_flag": "No",
+        "seller_rating": 4.0,
+        "customer_rating": 5.0,
+        "gst_amount": 4.5,
+        "shipping_cost": 25.0,
+        "refund_amount": None,
+        "session_duration_min": 60.0,
+        "has_reviews": "True",
+    }
+    row.update(overrides)
+    return row
+
+
+def reference_medians():
+    return {
+        "product_price": {"Books": 100.0, "Clothing": 100.0, "Furniture": 600001.0, "__overall__": 100.0},
+        "discount_percent": {"Books": 10.0, "Clothing": 15.0, "Furniture": 0.0, "__overall__": 10.0},
+        "seller_rating": {"Books": 4.0, "Clothing": 4.0, "Furniture": 4.0, "__overall__": 4.0},
+        "customer_rating": {"Books": 5.0, "Clothing": 5.0, "Furniture": 5.0, "__overall__": 5.0},
+        "shipping_cost": {"Books": 25.0, "Clothing": 30.0, "Furniture": 50.0, "__overall__": 25.0},
+        "rating_category_state_medians": {
+            "seller_rating": {"Books||Maharashtra": 4.5},
+            "customer_rating": {"Books||Maharashtra": 4.8},
+        },
+        "rating_category_state_counts": {
+            "seller_rating": {"Books||Maharashtra": 50},
+            "customer_rating": {"Books||Maharashtra": 50},
+        },
+    }
+
+
+class CleaningPipelineTests(unittest.TestCase):
+    def test_mixed_date_formats(self):
+        parsed = parse_mixed_date(pd.Series([
+            "2024-01-05", "05/01/2024", "05-01-2024"
+        ]))
+        self.assertEqual(parsed.dt.strftime("%Y-%m-%d").tolist(), [
+            "2024-01-05", "2024-01-05", "2024-01-05"
+        ])
+
+    def test_phase_rules_and_audit_flags(self):
+        rows = [
+            make_row("T1", delivery_days=99),
+            make_row(
+                "T2",
+                transaction_date="02/01/2024",
+                delivery_date=None,
+                delivery_days=None,
+                payment_mode=None,
+                seller_rating=None,
+                customer_rating=None,
+                buyer_state="MH",
+                seller_state="DL",
+                has_reviews="False",
+            ),
+            make_row(
+                "T3",
+                product_category="Clothing",
+                transaction_date="01-03-2024",
+                delivery_date="28-02-2024",
+                return_flag="No",
+                return_reason="Damaged",
+                return_date="05-03-2024",
+                discount_percent=-10,
+                final_price=110,
+                shipping_cost=-7,
+                gst_amount=0,
+                session_duration_min=700,
+            ),
+            make_row(
+                "T4",
+                product_category="Furniture",
+                product_price=600001,
+                final_price=600001,
+                discount_percent=0,
+                gst_amount=0,
+                return_flag="Yes",
+                return_reason="Damaged",
+                return_date="2024-01-10",
+            ),
+            make_row(
+                "T5",
+                product_price=-10,
+                final_price=-10,
+            ),
+        ]
+        source = pd.DataFrame(rows)
+        counters = Counter()
+        cleaned = clean_chunk(source, reference_medians(), counters)
+
+        self.assertEqual(set(cleaned["transaction_id"]), {"T1", "T2", "T3", "T4"})
+        by_id = cleaned.set_index("transaction_id")
+
+        # Missing delivery timestamps are retained, not assumed to be undelivered.
+        self.assertEqual(int(by_id.loc["T2", "delivery_date_missing_flag"]), 1)
+        self.assertTrue(pd.isna(by_id.loc["T2", "delivery_date"]))
+
+        # Impossible delivery chronology is cleared but the row is kept and flagged.
+        self.assertEqual(int(by_id.loc["T3", "delivery_date_before_transaction_flag"]), 1)
+        self.assertTrue(pd.isna(by_id.loc["T3", "delivery_date"]))
+
+        # Delivery duration is recomputed from the date difference.
+        self.assertAlmostEqual(float(by_id.loc["T1", "delivery_days"]), 4.0)
+        self.assertEqual(counters["delivery_days_mismatch_recalculated"], 1)
+
+        # Category + state median is used when the group is sufficiently large.
+        self.assertAlmostEqual(float(by_id.loc["T2", "seller_rating"]), 4.5)
+        self.assertAlmostEqual(float(by_id.loc["T2", "customer_rating"]), 4.8)
+
+        # Negative discounts and shipping are flagged before category-median repair.
+        self.assertEqual(int(by_id.loc["T3", "discount_negative_flag"]), 1)
+        self.assertAlmostEqual(float(by_id.loc["T3", "discount_percent"]), 15.0)
+        self.assertAlmostEqual(float(by_id.loc["T3", "final_price"]), 85.0)
+        self.assertEqual(int(by_id.loc["T3", "shipping_cost_negative_flag"]), 1)
+        self.assertAlmostEqual(float(by_id.loc["T3", "shipping_cost"]), 30.0)
+
+        # Return metadata on non-return rows is cleared but the conflicts remain auditable.
+        self.assertEqual(int(by_id.loc["T3", "return_reason_without_return_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T3", "return_date_without_return_flag"]), 1)
+        self.assertTrue(pd.isna(by_id.loc["T3", "return_reason"]))
+        self.assertTrue(pd.isna(by_id.loc["T3", "return_date"]))
+
+        # Bool-like strings are normalized correctly, and high-risk observations are flagged.
+        self.assertEqual(int(by_id.loc["T4", "return_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T2", "has_reviews"]), 0)
+        self.assertEqual(int(by_id.loc["T3", "gst_zero_source_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T3", "session_over_600_flag"]), 1)
+        self.assertEqual(int(by_id.loc["T4", "product_price_over_500k_flag"]), 1)
+
+        # Negative source price rows are dropped, not imputed.
+        self.assertEqual(counters["negative_product_price_rows_dropped"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
