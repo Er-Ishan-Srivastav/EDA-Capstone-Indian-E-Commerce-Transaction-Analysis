@@ -14,6 +14,9 @@ on:
     paths:
       - "scripts/**"
       - "tests/**"
+      - "main.py"
+      - "config/**"
+      - "requirements.txt"
       - "notebooks/capstone-eda.ipynb"
       - ".github/workflows/cleaning-regression.yml"
 
