@@ -106,6 +106,7 @@ python scripts/eda_analysis.py \
   --profile data/processed/cleaning_profile.json \
   --outdir .
 python scripts/build_reports.py
+python scripts/check_deliverables.py
 ```
 
 **Execution order matters:** after any change to `data_cleaning.py`, rerun cleaning, validation, EDA, and report generation. After a change only to `eda_analysis.py`, rerun EDA and report generation. Do not use old `metrics.json`, tables, notebook outputs, or PDFs as evidence after changing the pipeline.
