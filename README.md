@@ -18,6 +18,10 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 .
 ├── README.md
 ├── DELIVERABLES.md
+├── main.py
+├── execution_summary.json
+├── config/
+│   └── pipeline.json
 ├── requirements.txt
 ├── .gitignore
 ├── metrics.json
@@ -41,6 +45,7 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 ├── tests/
 │   └── test_cleaning_pipeline.py
 ├── scripts/
+│   ├── pipeline_runner.py
 │   ├── check_deliverables.py
 │   ├── date_utils.py
 │   ├── audit_dataset_spec.py
@@ -70,52 +75,58 @@ Install the dependencies with `python -m pip install -r requirements.txt`, open 
 
 The cleaned dataset is exported locally to `data/processed/ecommerce-transactions-cleaned.csv`. It is intentionally ignored by Git due to its size; include that file separately when the submission checklist requires the dataset itself.
 
-## Reproduce the analysis
+## One-command reproducible execution
 
-Python 3.10+ is recommended. Install dependencies:
+Python 3.10+ is recommended. Install the project dependencies once:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-Place the original CSV at `data/raw/ecommerce-transactions-raw.csv`. The input file is not committed because it is large and was provided separately.
+Place the supplied source file at `data/raw/ecommerce-transactions-raw.csv`. The raw CSV is intentionally excluded from Git.
 
-First verify the supplied dataset description against the actual raw CSV. This step is read-only and produces a field-level profile plus a claim-by-claim match/review register:
-
-```bash
-python scripts/audit_dataset_spec.py --input data/raw/ecommerce-transactions-raw.csv
-```
-
-Run the regression tests for the cleaning rules:
+Run the complete submission pipeline from the repository root:
 
 ```bash
-python -m unittest discover -s tests -v
+python main.py --input data/raw/ecommerce-transactions-raw.csv
 ```
 
-Run the cleaning pipeline:
+The orchestrator runs, in order:
+
+1. Input-file and required-column preflight.
+2. Cleaning regression tests.
+3. Raw dataset specification audit and field profiling.
+4. Chunk-based cleaning and transformation.
+5. Data-quality validation; the run stops if any validation check fails.
+6. EDA tables, business-question coverage, metrics and statistical tests.
+7. The 13 PNG visualizations and three PDF reports.
+8. Notebook kernel restart and full execution using the generated analysis artifacts.
+9. Final deliverables validation, including notebook outputs, table and chart counts, date-audit parity, report page limits and all 44 business-question IDs.
+
+The run saves the executed notebook back to `notebooks/capstone-eda.ipynb`. Its code cells have execution counts and saved outputs; DataFrame tables are rendered as notebook tables; charts are displayed from the PNG files created by the EDA code; and every A–H analytical section is followed by an interpretation. The notebook is executable independently: in JupyterLab, choose **Kernel → Restart Kernel and Run All**. By default it also runs the analysis pipeline before displaying its results.
+
+### Configuration and execution evidence
+
+Pipeline paths, chunk size, notebook timeout, test execution and resource-sampling interval are controlled by `config/pipeline.json`. Override the default config with:
 
 ```bash
-python scripts/data_cleaning.py \
-  --input data/raw/ecommerce-transactions-raw.csv \
-  --output data/processed/ecommerce-transactions-cleaned.csv \
-  --profile data/processed/cleaning_profile.json
+python main.py --config config/pipeline.json --input data/raw/ecommerce-transactions-raw.csv
 ```
 
-Validate the cleaned export, then run EDA and build reports:
+Each run produces:
+- `execution_summary.json`: raw and cleaned row counts, validation result, recommendation/chart/report counts, notebook cell/table/chart output counts, per-stage runtimes, total runtime and peak process-tree RSS.
+- `logs/pipeline-YYYYMMDD-HHMMSS.log`: timestamped stage events and captured subprocess output.
+- `data/processed/validation_report.json`: individual data-quality checks and their pass/fail status.
+- An executed `notebooks/capstone-eda.ipynb`, plus regenerated CSV tables, PNG charts and PDF reports.
 
-```bash
-python scripts/validate_outputs.py
-python scripts/eda_analysis.py \
-  --cleaned data/processed/ecommerce-transactions-cleaned.csv \
-  --profile data/processed/cleaning_profile.json \
-  --outdir .
-python scripts/build_reports.py
-python scripts/check_deliverables.py
-```
+The transaction-level source and cleaned CSV are not committed to Git. Include the cleaned export separately when the submission portal requires the dataset itself.
 
-**Execution order matters:** after any change to `data_cleaning.py`, rerun cleaning, validation, EDA, and report generation. After a change only to `eda_analysis.py`, rerun EDA and report generation. Do not use old `metrics.json`, tables, notebook outputs, or PDFs as evidence after changing the pipeline.
+### Individual stages
 
-Open `notebooks/capstone-eda.ipynb` for the complete A–H walkthrough. It displays the tables for every question, the raw dataset-description audit, and the explicit limitations. The detailed 44-row implementation map is generated at `data/analysis/business_question_coverage.csv`. See `DELIVERABLES.md` for the submission manifest.
+For debugging, the component scripts can still be run independently. The complete supported submission path is the single `python main.py` command above; do not treat isolated script execution or an old notebook snapshot as evidence that the final pipeline has been run.
+
+Open `notebooks/capstone-eda.ipynb` for the A–H walkthrough and `DELIVERABLES.md` for the submission manifest.
+
 
 ## Data handling decisions that affect interpretation
 
