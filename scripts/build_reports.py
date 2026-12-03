@@ -39,6 +39,7 @@ styles.add(ParagraphStyle(name='Bodyx',fontName=DV_FONT,fontSize=8.2,leading=12,
 styles.add(ParagraphStyle(name='Smallx',fontName=DV_FONT,fontSize=7,leading=9.5,textColor=colors.HexColor('#4B5563'),spaceAfter=3))
 styles.add(ParagraphStyle(name='TableHeadx',fontName=DVB_FONT,fontSize=7.2,leading=9,textColor=colors.white))
 styles.add(ParagraphStyle(name='TableCellx',fontName=DV_FONT,fontSize=7,leading=9,textColor=colors.HexColor('#202833')))
+styles.add(ParagraphStyle(name='DecisionCellx',fontName=DV_FONT,fontSize=6.2,leading=7.2,textColor=colors.HexColor('#202833')))
 styles.add(ParagraphStyle(name='Calloutx',fontName=DVB_FONT,fontSize=9,leading=13,textColor=colors.HexColor('#1F2937'),backColor=colors.HexColor('#F3F4F6'),borderColor=colors.HexColor('#D1D5DB'),borderWidth=.5,borderPadding=7,spaceBefore=5,spaceAfter=7))
 styles.add(ParagraphStyle(name='CenterSmall',fontName=DV_FONT,fontSize=7,leading=9,textColor=colors.HexColor('#4B5563'),alignment=TA_CENTER))
 
@@ -67,12 +68,14 @@ def build_doc(path, story, pagesize=A4):
                           title=path.stem.replace('-',' ').title(),author='PG-DBDA EDA Capstone')
     doc.build(story,onFirstPage=page_decor,onLaterPages=page_decor)
 
-def make_table(rows, widths=None, header=True, font=7):
+def make_table(rows, widths=None, header=True, font=7, cell_style='TableCellx', compact=False):
     converted=[]
     for ri,row in enumerate(rows):
-        converted.append([Paragraph(str(x), styles['TableHeadx' if header and ri==0 else 'TableCellx']) for x in row])
+        converted.append([Paragraph(str(x), styles['TableHeadx' if header and ri==0 else cell_style]) for x in row])
     t=Table(converted,colWidths=widths,repeatRows=1 if header else 0,hAlign='LEFT')
-    cmds=[('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),5),('RIGHTPADDING',(0,0),(-1,-1),5),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#D1D5DB'))]
+    side_pad=3 if compact else 5
+    cell_pad=2 if compact else 4
+    cmds=[('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),side_pad),('RIGHTPADDING',(0,0),(-1,-1),side_pad),('TOPPADDING',(0,0),(-1,-1),cell_pad),('BOTTOMPADDING',(0,0),(-1,-1),cell_pad),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#D1D5DB'))]
     if header: cmds += [('BACKGROUND',(0,0),(-1,0),colors.HexColor('#334155')),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#F8FAFC')])]
     t.setStyle(TableStyle(cmds)); return t
 
@@ -156,17 +159,21 @@ st += [
 ]
 decision_rows = [["Phase / field", "Affected rows", "Applied action and rationale"]]
 for _, r in decision_log.iterrows():
-    field = f"<b>{r['stage']} — {r['field']}</b><br/>{r['issue']}"
+    issue_text = str(r["issue"])
     action_text = str(r["action"])
     rationale_text = str(r["rationale"])
-    if len(action_text) > 105:
-        action_text = action_text[:102] + "..."
-    if len(rationale_text) > 72:
-        rationale_text = rationale_text[:69] + "..."
+    if len(issue_text) > 54:
+        issue_text = issue_text[:51] + "..."
+    if len(action_text) > 90:
+        action_text = action_text[:87] + "..."
+    if len(rationale_text) > 60:
+        rationale_text = rationale_text[:57] + "..."
+    field = f"<b>{r['stage']} — {r['field']}</b><br/>{issue_text}"
     action = f"{action_text}<br/><i>Why:</i> {rationale_text}"
     decision_rows.append([field, f"{int(r['affected_rows']):,}", action])
 st += [
-    make_table(decision_rows, widths=[43*mm, 24*mm, 105*mm]),
+    make_table(decision_rows, widths=[40*mm, 18*mm, 114*mm],
+               cell_style='DecisionCellx', compact=True),
     PageBreak(),
 ]
 
@@ -315,10 +322,10 @@ st += [p('Executive Summary','CoverTitle2'),p(f'Indian E-Commerce Transaction An
 rows=[['Priority action','Business case','Scenario impact']]
 for r in recs:
     if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided refund value'
-    elif r['priority']==2: impact=money(r['illustrative_inr_impact_low'])+'-'+money(r['illustrative_inr_impact_high'])+'/year'
+    elif r['priority']==2: impact=f"₹{r['illustrative_inr_impact_low']/100000:.2f}-{r['illustrative_inr_impact_high']/100000:.2f} lakh/year"
     else: impact=money(r['illustrative_inr_impact'])+' revenue opportunity'
     rows.append([r['recommendation'],r['evidence']+' '+r['action'],impact])
-st += [p('Three recommended actions','H1x'),make_table(rows,widths=[46*mm,82*mm,32*mm]),Spacer(1,7),
+st += [p('Three recommended actions','H1x'),make_table(rows,widths=[44*mm,79*mm,45*mm]),Spacer(1,7),
        p('Critical measurement gaps','H2x'),
        p('No promised delivery date/SLA: true on-time delivery cannot be measured. No cost_of_goods: true gross profit/margin cannot be calculated. GST rates used in cleaning are inferred from the dataset, not validated against external tax law. Financial impacts above are scenario estimates, not realized results or forecasts.','Bodyx'),
        p('Decision requested','H2x'),
