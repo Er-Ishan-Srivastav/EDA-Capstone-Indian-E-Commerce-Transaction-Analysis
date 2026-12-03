@@ -28,6 +28,13 @@ required_files = [
     "DELIVERABLES.md",
     "notebooks/capstone-eda.ipynb",
     "scripts/data_cleaning.py",
+    "scripts/date_utils.py",
+    "scripts/eda_analysis.py",
+    "scripts/validate_outputs.py",
+    "scripts/build_reports.py",
+    "scripts/check_deliverables.py",
+    "recommendations.json",
+    "data/analysis/business_question_coverage.csv",
     "data/processed/ecommerce-transactions-cleaned.csv",
     "reports/data-cleaning-report.pdf",
     "reports/eda-report.pdf",
@@ -41,6 +48,23 @@ required_dirs = ["data", "notebooks", "reports", "visualizations", "scripts"]
 for relative in required_dirs:
     path = ROOT / relative
     record(f"Folder: /{relative}", path.is_dir(), "present" if path.is_dir() else "missing")
+
+# The mission requires five to ten quantified recommendations.
+recommendations_path = ROOT / "recommendations.json"
+if recommendations_path.is_file():
+    try:
+        recommendations = json.loads(recommendations_path.read_text(encoding="utf-8"))
+        valid_count = isinstance(recommendations, list) and 5 <= len(recommendations) <= 10
+        record(
+            "Recommendations: 5–10 quantified scenarios",
+            valid_count,
+            f"{len(recommendations)} recommendation(s) found; required 5–10"
+            if isinstance(recommendations, list) else "recommendations.json must contain a list",
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        record("Recommendations: valid JSON", False, str(exc))
+else:
+    record("Recommendations: 5–10 quantified scenarios", False, "recommendations.json is missing")
 
 # Notebook structure: valid JSON, narrative cells, executable stages, no saved outputs.
 notebook_path = ROOT / "notebooks/capstone-eda.ipynb"
