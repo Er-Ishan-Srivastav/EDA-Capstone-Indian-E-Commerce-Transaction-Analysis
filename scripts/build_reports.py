@@ -106,6 +106,12 @@ coverage=pd.read_csv(ROOT/'data/analysis/business_question_coverage.csv')
 loyalty_user=pd.read_csv(ROOT/'data/analysis/loyalty_user_repeat_metrics.csv')
 shipping_quality=pd.read_csv(ROOT/'data/analysis/shipping_cost_quality_by_category.csv')
 negative_shipping_comparison=pd.read_csv(ROOT/'data/analysis/negative_shipping_return_comparison.csv')
+negative_shipping_overlap_text = '; '.join(
+    f"return_flag={int(r.return_flag)}: {int(r.negative_shipping_rows):,} rows, "
+    f"mean source shipping {money(r.mean_negative_shipping_amount,2)}, "
+    f"mean source refund {money(r.mean_recorded_refund_amount,2)}"
+    for r in negative_shipping_comparison.itertuples(index=False)
+) or 'No negative source shipping rows in the cleaned transaction set.'
 
 # 1) DATA CLEANING / DATA QUALITY REPORT: three-page audit.
 st = [
@@ -270,7 +276,7 @@ st += [p('4. Customer value and time series','H1x'),
 
 # actions and anomalies
 st += [p('5. Anomalies, recommendations, and limitations','H1x'),
-       p(f'After cleaning, negative final prices, negative GST, and negative shipping values are absent. Zero GST is checked against a positive taxable base; zero GST on a zero-priced discounted order is mathematically valid. The raw source audit identified {price_over_50k_total:,} transaction rows above ₹50,000 and {price_over_500k_total:,} above ₹500,000. The EDA separately counts {m["anomalies_after_cleaning"]["unique_product_ids_over_50000"]:,} distinct product IDs above ₹50,000; see product_price_outliers_by_sku.csv for the SKU-level review. Threshold flags preserve them for investigation rather than automatic deletion. Sessions above 300 minutes and 600 minutes are separately retained with review flags; duration alone does not establish bot traffic. There are {m["anomalies_after_cleaning"]["negative_shipping_unique_transactions"]:,} transactions with negative source shipping; {m["anomalies_after_cleaning"]["negative_shipping_rows_also_returned"]:,} are also marked as returns. That overlap is descriptive, not proof that the shipping amounts are refunds; see negative_shipping_source_records.csv.','Bodyx')]
+       p(f'After cleaning, negative final prices, negative GST, and negative shipping values are absent. Zero GST is checked against a positive taxable base; zero GST on a zero-priced discounted order is mathematically valid. The raw source audit identified {price_over_50k_total:,} transaction rows above ₹50,000 and {price_over_500k_total:,} above ₹500,000. The EDA separately counts {m["anomalies_after_cleaning"]["unique_product_ids_over_50000"]:,} distinct product IDs above ₹50,000; see product_price_outliers_by_sku.csv for the SKU-level review. Threshold flags preserve them for investigation rather than automatic deletion. Sessions above 300 minutes and 600 minutes are separately retained with review flags; duration alone does not establish bot traffic. There are {m["anomalies_after_cleaning"]["negative_shipping_unique_transactions"]:,} transactions with negative source shipping; {m["anomalies_after_cleaning"]["negative_shipping_rows_also_returned"]:,} are also marked as returns. That overlap is descriptive, not proof that the shipping amounts are refunds; see negative_shipping_source_records.csv. By return flag: {negative_shipping_overlap_text}.','Bodyx')]
 rec_rows=[['Priority / recommendation','Evidence and action','Illustrative financial impact']]
 for r in recs:
     if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided top-category refunds (10% scenario)'
