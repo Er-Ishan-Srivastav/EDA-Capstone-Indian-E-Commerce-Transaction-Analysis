@@ -54,6 +54,7 @@ missing_payment_mode_after = 0
 missing_loyalty_after = 0
 delivery_flag_inconsistencies = 0
 delivery_days_null_mismatches = 0
+quality_flag_mismatches = Counter()
 discount_min = float("inf")
 discount_max = float("-inf")
 discount_negative_after = 0
@@ -194,7 +195,23 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     )
 
     for flag in required_flags.intersection(chunk.columns):
-        flag_counts[flag] += int(pd.to_numeric(chunk[flag], errors="coerce").fillna(0).sum())
+        flag_values = pd.to_numeric(chunk[flag], errors="coerce").fillna(-1)
+        flag_counts[flag] += int(flag_values.eq(1).sum())
+        if not flag_values.isin([0, 1]).all():
+            quality_flag_mismatches[f"{flag}_not_binary"] += int(
+                (~flag_values.isin([0, 1])).sum()
+            )
+
+    # Quality flags must agree with the cleaned values / recorded cleaning actions.
+    session_values = pd.to_numeric(chunk["session_duration_min"], errors="coerce")
+    session_flag_values = pd.to_numeric(chunk["session_over_600_flag"], errors="coerce").fillna(-1)
+    quality_flag_mismatches["session_over_600_flag_mismatch"] += int(
+        session_flag_values.ne(session_values.gt(600).astype("int8")).sum()
+    )
+    price_flag_values = pd.to_numeric(chunk["product_price_over_500k_flag"], errors="coerce").fillna(-1)
+    quality_flag_mismatches["product_price_over_500k_flag_mismatch"] += int(
+        price_flag_values.ne(price.gt(500_000).astype("int8")).sum()
+    )
 
 # Missingness comparison is restricted to the original source fields.
 comparison_rows = []
@@ -299,6 +316,7 @@ validation = {
     "missing_loyalty_member_after_cleaning": missing_loyalty_after,
     "delivery_flag_inconsistencies": delivery_flag_inconsistencies,
     "delivery_days_null_mismatches": delivery_days_null_mismatches,
+    "quality_flag_mismatches": dict(quality_flag_mismatches),
     "max_abs_final_price_formula_difference": max_price_formula_diff,
     "max_abs_delivery_days_difference": max_delivery_days_diff,
     "missing_values_after_cleaning": {
@@ -333,6 +351,25 @@ validation = {
         "loyalty_missing_values_labeled_unknown": missing_loyalty_after == 0,
         "delivery_missing_flags_consistent": delivery_flag_inconsistencies == 0,
         "delivery_days_nulls_match_delivery_date_nulls": delivery_days_null_mismatches == 0,
+        "quality_flags_are_binary_and_high_risk_flags_match_values": all(
+            v == 0 for v in quality_flag_mismatches.values()
+        ),
+        "recorded_repair_counts_match_preserved_source_flags": (
+            flag_counts.get("final_price_negative_source_flag", 0)
+            == int(actions.get("negative_final_price_source_repaired", 0))
+            and flag_counts.get("discount_negative_flag", 0)
+            == int(actions.get("discount_negative_imputed", 0))
+            and flag_counts.get("discount_over_100_flag", 0)
+            == int(actions.get("discount_over_100_imputed", 0))
+            and flag_counts.get("shipping_cost_negative_flag", 0)
+            == int(actions.get("shipping_cost_negative_imputed", 0))
+            and flag_counts.get("delivery_date_before_transaction_flag", 0)
+            == int(actions.get("delivery_before_transaction_cleared", 0))
+            and flag_counts.get("return_reason_without_return_flag", 0)
+            == int(actions.get("return_reason_removed_from_nonreturn", 0))
+            and flag_counts.get("return_date_without_return_flag", 0)
+            == int(actions.get("return_date_removed_from_nonreturn", 0))
+        ),
         "final_price_reconciled": max_price_formula_diff < 0.01,
         "delivery_days_reconciled": max_delivery_days_diff < 0.01,
         "decision_log_created": decision_log_valid,
