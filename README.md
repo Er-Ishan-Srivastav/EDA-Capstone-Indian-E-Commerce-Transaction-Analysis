@@ -58,6 +58,14 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
     └── time_series/
 ```
 
+## Run the capstone notebook
+
+The notebook at `notebooks/capstone-eda.ipynb` is an executable end-to-end walkthrough. It runs the source audit, regression tests, cleaning, validation, EDA, visualization export, and PDF generation in that order, with markdown explanations between the stages and the A–H business analysis afterward.
+
+Install the dependencies with `python -m pip install -r requirements.txt`, open the notebook in JupyterLab, and run all cells. The default `RUN_PIPELINE = True` rebuilds the outputs. Set it to `False` only to inspect output files that already exist. The raw CSV must be supplied separately at `data/raw/ecommerce-transactions-raw.csv`.
+
+The cleaned dataset is exported locally to `data/processed/ecommerce-transactions-cleaned.csv`. It is intentionally ignored by Git due to its size; include that file separately when the submission checklist requires the dataset itself.
+
 ## Reproduce the analysis
 
 Python 3.10+ is recommended. Install dependencies:
