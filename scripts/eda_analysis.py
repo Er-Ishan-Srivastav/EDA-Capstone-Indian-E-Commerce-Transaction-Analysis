@@ -142,17 +142,23 @@ def run_eda(cleaned_path: str, profile_path: str, outdir: str):
     weekday=df.assign(day_type=np.where(df.transaction_date.dt.dayofweek>=5,'Weekend','Weekday')).groupby('day_type').agg(transactions=('transaction_id','nunique'),revenue=('revenue_incl_gst','sum'),aov=('revenue_incl_gst','mean')).reset_index()
     yearly_return=df.assign(year=df.transaction_date.dt.year).groupby('year').return_flag.mean().reset_index(name='return_rate')
 
-    # Outlier and data-quality checks on the cleaned data.
+    # Outlier and data-quality checks on the cleaned data, preserving source flags.
     anomaly={
-        'product_price_over_50000':int((df.product_price>50_000).sum()),
+        'product_price_over_500000':int(df['product_price_over_500k_flag'].sum()),
         'delivery_days_over_30':int((df.delivery_days>30).sum()),
-        'session_duration_over_300_min':int((df.session_duration_min>300).sum()),
-        'session_duration_over_600_min':int((df.session_duration_min>600).sum()),
-        'zero_gst':int((df.gst_amount==0).sum()),
-        'negative_shipping_cost':int((df.shipping_cost<0).sum()),
-        'negative_final_price':int((df.final_price<0).sum()),
+        'session_duration_over_600_min':int(df['session_over_600_flag'].sum()),
+        'zero_gst_rows_after_recalculation':int((df.gst_amount==0).sum()),
+        'zero_gst_on_positive_taxable_base':int(((df.gst_amount==0) & ((df.final_price*df.quantity)>0)).sum()),
+        'negative_shipping_cost_source_flagged':int(df['shipping_cost_negative_flag'].sum()),
+        'negative_final_price_rows_after_cleaning':int((df.final_price<0).sum()),
+        'discount_negative_source_flagged':int(df['discount_negative_flag'].sum()),
+        'discount_over_100_source_flagged':int(df['discount_over_100_flag'].sum()),
+        'delivery_date_missing_source_flagged':int(df['delivery_date_missing_flag'].sum()),
+        'delivery_date_before_transaction_flagged':int(df['delivery_date_before_transaction_flag'].sum()),
+        'return_reason_without_return_flagged':int(df['return_reason_without_return_flag'].sum()),
+        'return_date_without_return_flagged':int(df['return_date_without_return_flag'].sum()),
         'unparsed_transaction_dates':int(df.transaction_date.isna().sum()),
-        'missing_delivery_dates':int(df.delivery_date.isna().sum()),
+        'missing_delivery_dates_after_cleaning':int(df.delivery_date.isna().sum()),
     }
 
     # Statistical tests. Interpret p-values with the very large sample size in mind.
