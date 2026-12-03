@@ -303,7 +303,7 @@ outlier_map = [
     ("Zero source GST", "zero_gst", "gst_zero_source_rows_recalculated", "gst_zero_source_flag"),
     ("Negative source GST", "negative_gst", "gst_negative_source_rows_recalculated", "gst_negative_source_flag"),
     ("Delivery before transaction", "delivery_before_transaction", "delivery_before_transaction_cleared", "delivery_date_before_transaction_flag"),
-    ("Return date before transaction", "return_before_transaction", "return_before_transaction_cleared", "return_date_invalid_flag"),
+    ("Return date before transaction", "return_date_before_transaction", "return_before_transaction_cleared", "return_date_invalid_flag"),
     ("Negative refund amount", "negative_refund_amount", "negative_refund_cleared", None),
     ("Return reason without return flag", "return_reason_without_return_flag", "return_reason_removed_from_nonreturn", "return_reason_without_return_flag"),
     ("Return date without return flag", "return_date_without_return_flag", "return_date_removed_from_nonreturn", "return_date_without_return_flag"),
