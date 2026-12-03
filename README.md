@@ -43,7 +43,8 @@ A reproducible exploratory data analysis of the supplied Indian e-commerce trans
 ├── notebooks/
 │   └── capstone-eda.ipynb
 ├── tests/
-│   └── test_cleaning_pipeline.py
+│   ├── test_cleaning_pipeline.py
+│   └── test_pipeline_runner.py
 ├── scripts/
 │   ├── pipeline_runner.py
 │   ├── check_deliverables.py
