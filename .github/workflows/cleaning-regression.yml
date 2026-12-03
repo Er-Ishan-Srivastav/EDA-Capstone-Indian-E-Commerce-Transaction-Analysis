@@ -5,6 +5,10 @@ on:
     paths:
       - "scripts/data_cleaning.py"
       - "scripts/validate_outputs.py"
+      - "scripts/eda_analysis.py"
+      - "scripts/audit_dataset_spec.py"
+      - "scripts/build_reports.py"
+      - "notebooks/capstone-eda.ipynb"
       - "tests/**"
       - ".github/workflows/cleaning-regression.yml"
   pull_request:
@@ -26,5 +30,9 @@ jobs:
           python-version: "3.11"
       - name: Install cleaning dependencies
         run: python -m pip install "pandas>=2.0" "numpy>=1.24"
+      - name: Compile all Python sources
+        run: python -m compileall -q scripts tests
+      - name: Validate notebook JSON
+        run: python -c "import json; json.load(open('notebooks/capstone-eda.ipynb', encoding='utf-8')); print('Notebook JSON: OK')"
       - name: Run cleaning regression tests
         run: python -m unittest discover -s tests -v
