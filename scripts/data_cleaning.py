@@ -225,8 +225,18 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     df = chunk.copy()
 
     # Trim every object/string column, not only the known business dimensions.
+    text_rows_changed = pd.Series(False, index=df.index)
     for c in df.select_dtypes(include=["object", "string"]).columns:
-        df[c] = _strip_text(df[c])
+        original_text = df[c].astype("string")
+        cleaned_text = _strip_text(df[c])
+        text_rows_changed |= original_text.fillna("\\0").ne(cleaned_text.fillna("\\0"))
+        df[c] = cleaned_text
+    counters["rows_with_string_values_normalized"] += int(text_rows_changed.sum())
+
+    payment_missing = _strip_text(df["payment_mode"]).isna()
+    loyalty_missing = _strip_text(df["loyalty_member"]).isna()
+    counters["payment_mode_missing_labeled_unknown"] += int(payment_missing.sum())
+    counters["loyalty_member_missing_labeled_unknown"] += int(loyalty_missing.sum())
 
     df["product_category"] = _norm_title(df["product_category"]).fillna("Unknown")
     df["sub_category"] = _norm_title(df["sub_category"]).fillna("Unknown")
@@ -268,6 +278,8 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
     df["gst_negative_source_flag"] = df["gst_amount"].lt(0).astype("int8")
     df["product_price_over_500k_flag"] = df["product_price"].gt(500_000).astype("int8")
     df["session_over_600_flag"] = df["session_duration_min"].gt(600).astype("int8")
+    counters["product_price_over_500k_flagged"] += int(df["product_price_over_500k_flag"].sum())
+    counters["session_over_600_flagged_not_dropped"] += int(df["session_over_600_flag"].sum())
 
     # Discount contract is 0-100%. Negative values are not assumed to be surcharges.
     bad_discount = df["discount_percent"].isna() | ~df["discount_percent"].between(0, 100)
@@ -454,7 +466,7 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          raw_duplicates, "Remove duplicate rows; retain the first occurrence for each non-null transaction_id.",
          "The transaction identifier is the dataset's transaction-level key."),
         ("Phase 1", "delivery_date", "Missing delivery timestamps",
-         refs["raw_null_counts"].get("delivery_date", 0),
+         actions.get("delivery_date_missing_retained", 0),
          "Retain as missing and add delivery_date_missing_flag=1; do not label as undelivered.",
          "A missing timestamp alone cannot distinguish an undelivered order from a missing source-system event."),
         ("Phase 1", "seller_rating / customer_rating", "Missing or out-of-range ratings",
@@ -463,7 +475,7 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          "Impute from category + seller_state for seller_rating, or category + buyer_state for customer_rating when group n>=30; otherwise use category median, then global median.",
          "The two-stage median hierarchy preserves local variation while avoiding unstable small-group medians."),
         ("Phase 1", "payment_mode", "Missing payment mode",
-         refs["raw_null_counts"].get("payment_mode", 0),
+         actions.get("payment_mode_missing_labeled_unknown", 0),
          "Keep the row and label missing values Unknown; do not mode-impute.",
          "Mode imputation would manufacture a payment choice and distort payment-share analysis."),
         ("Phase 2", "date columns", "Mixed date formats",
@@ -471,7 +483,7 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          "Parse transaction_date, delivery_date, and return_date to datetime; support ISO and day-first mixed formats.",
          "A common datetime representation is required for chronology and duration calculations."),
         ("Phase 2", "categorical columns", "Whitespace and inconsistent category casing",
-         raw_rows,
+         actions.get("rows_with_string_values_normalized", 0),
          "Trim whitespace on every string column; standardize business labels to Title Case and states to canonical names.",
          "Consistent labels prevent duplicate groups caused by case, spacing, or state abbreviations."),
         ("Phase 2", "return_flag / has_reviews / loyalty_member", "Boolean representation",
@@ -479,16 +491,15 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          "Normalize return_flag and has_reviews to int8 0/1; normalize loyalty_member to Yes/No/Unknown.",
          "Downstream logic requires explicit, consistent boolean labels."),
         ("Phase 3", "delivery_date", "Delivery timestamp earlier than transaction",
-         refs["raw_anomalies"].get("delivery_before_transaction", 0),
+         actions.get("delivery_before_transaction_cleared", 0),
          "Set delivery_date to missing; retain the transaction and persist delivery_date_before_transaction_flag.",
          "An impossible chronology is invalid evidence, but deleting the entire transaction would discard otherwise usable facts."),
         ("Phase 3", "final_price", "Price / discount formula mismatch",
-         refs["raw_anomalies"].get("final_price_recalculation_mismatch_gt_0_01", 0),
+         actions.get("final_price_mismatch_recalculated", 0),
          "Recalculate final_price as product_price × (1 - discount_percent / 100) after discount validation.",
          "The documented price formula is deterministic and consistent with the discount field."),
         ("Phase 3", "discount_percent", "Negative, missing, or greater-than-100 discount",
-         refs["raw_anomalies"].get("discount_negative", 0) + refs["raw_anomalies"].get("discount_over_100", 0) +
-         refs["raw_null_counts"].get("discount_percent", 0),
+         actions.get("discount_invalid_imputed", 0),
          "Flag negative and >100 values; replace invalid values with the valid category median.",
          "The source has no surcharge field; negative discounts are treated as invalid discounts, not assumed to be surcharges."),
         ("Phase 3", "return_reason", "Return reason present when return_flag=0",
@@ -504,24 +515,24 @@ def run_cleaning(input_path: str, output_path: str, profile_path: str, chunksize
          "Recalculate delivery_days from delivery_date minus transaction_date; retain null when delivery date is missing.",
          "The date difference is the reproducible source of truth for elapsed delivery duration."),
         ("Phase 4", "shipping_cost", "Negative shipping amount",
-         refs["raw_anomalies"].get("negative_shipping_cost", 0),
+         actions.get("shipping_cost_negative_imputed", 0),
          "Persist shipping_cost_negative_flag and replace the value with its category median for fulfilment-cost analysis.",
          "A negative amount could represent a refund/adjustment, but no linked adjustment identifier or reason is present; preserve the signal and avoid treating it as a valid negative fulfilment cost."),
         ("Phase 4", "product_price / final_price", "Negative price values",
-         refs["raw_anomalies"].get("negative_product_price", 0) + refs["raw_anomalies"].get("negative_final_price", 0),
+         actions.get("negative_product_price_rows_dropped", 0) + actions.get("negative_final_price_rows_dropped", 0),
          "Drop rows with negative product_price or source final_price; record the dropped-row counts.",
          "Negative transaction prices are invalid under the transaction-price definition and should not be imputed into valid sales."),
         ("Phase 4", "session_duration_min", "Session duration greater than 600 minutes",
-         refs["raw_anomalies"].get("session_duration_over_600", 0),
+         actions.get("session_over_600_flagged_not_dropped", 0),
          "Retain the transaction and set session_over_600_flag=1 for fraud / bot review.",
          "A long session is an anomaly indicator, not proof of automation or fraud."),
         ("Phase 4", "gst_amount", "Zero or negative GST in source",
-         refs["raw_anomalies"].get("zero_gst", 0) + refs["raw_anomalies"].get("negative_gst", 0),
+         actions.get("gst_zero_source_rows_recalculated", 0) + actions.get("gst_negative_source_rows_recalculated", 0),
          "Export category-level raw zero-GST counts; persist source flags; recalculate GST using the dataset-inferred category rates.",
          "The category rates are inferred from this dataset and are not validated against an external statutory tax schedule."),
         ("Phase 4", "product_price", "Product price greater than ₹500,000",
-         refs["raw_anomalies"].get("product_price_over_500k", 0),
-         "Persist product_price_over_500k_flag; retain Furniture values as category-plausible and flag all categories for SKU-level review without automatic deletion.",
+         actions.get("product_price_over_500k_flagged", 0),
+         "Persist product_price_over_500k_flag; retain Furniture values as category-plausible, treat Clothing values as high-risk mismatches, and flag all categories for SKU-level review without automatic deletion.",
          "Price plausibility depends on category and product identity; the threshold is a review trigger, not a universal invalidity rule."),
     ]
 
