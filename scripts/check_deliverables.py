@@ -34,7 +34,12 @@ required_files = [
     "scripts/build_reports.py",
     "scripts/check_deliverables.py",
     "recommendations.json",
+    "metrics.json",
     "data/analysis/business_question_coverage.csv",
+    "data/processed/validation_report.json",
+    "data/processed/cleaning_decision_log.csv",
+    "data/processed/data_quality_before_after.csv",
+    "data/processed/data_quality_outliers_before_after.csv",
     "data/processed/ecommerce-transactions-cleaned.csv",
     "reports/data-cleaning-report.pdf",
     "reports/eda-report.pdf",
@@ -55,16 +60,56 @@ if recommendations_path.is_file():
     try:
         recommendations = json.loads(recommendations_path.read_text(encoding="utf-8"))
         valid_count = isinstance(recommendations, list) and 5 <= len(recommendations) <= 10
+        quantified = (
+            valid_count
+            and all(
+                all(key in item and str(item[key]).strip() for key in
+                    ("recommendation", "evidence", "action", "impact_label"))
+                and "₹" in str(item["impact_label"])
+                for item in recommendations
+            )
+        )
         record(
             "Recommendations: 5–10 quantified scenarios",
-            valid_count,
-            f"{len(recommendations)} recommendation(s) found; required 5–10"
+            quantified,
+            f"{len(recommendations)} scenario(s); each must include evidence, action and a ₹ impact"
             if isinstance(recommendations, list) else "recommendations.json must contain a list",
         )
     except (OSError, json.JSONDecodeError) as exc:
         record("Recommendations: valid JSON", False, str(exc))
 else:
     record("Recommendations: 5–10 quantified scenarios", False, "recommendations.json is missing")
+
+# Validate all 44 business-question mappings.
+coverage_path = ROOT / "data/analysis/business_question_coverage.csv"
+if coverage_path.is_file():
+    try:
+        import pandas as pd
+        coverage = pd.read_csv(coverage_path)
+        ids = coverage["question_id"].astype("string")
+        unique_complete = len(coverage) == 44 and ids.nunique() == 44 and ids.notna().all()
+        record("Business-question coverage: A–H", unique_complete,
+               f"{len(coverage)} question rows; expected 44 unique question IDs")
+    except Exception as exc:
+        record("Business-question coverage: A–H", False, str(exc))
+else:
+    record("Business-question coverage: A–H", False, "coverage register is missing")
+
+# Require the latest output-validation report to pass in full.
+validation_path = ROOT / "data/processed/validation_report.json"
+if validation_path.is_file():
+    try:
+        validation = json.loads(validation_path.read_text(encoding="utf-8"))
+        passed = bool(validation.get("all_checks_passed")) and all(
+            validation.get("checks_passed", {}).values()
+        )
+        record("Cleaned-data validation: all checks", passed,
+               f"{sum(validation.get('checks_passed', {}).values())}/"
+               f"{len(validation.get('checks_passed', {}))} checks passed")
+    except (OSError, json.JSONDecodeError, AttributeError) as exc:
+        record("Cleaned-data validation: all checks", False, str(exc))
+else:
+    record("Cleaned-data validation: all checks", False, "validation_report.json is missing")
 
 # Notebook structure: valid JSON, narrative cells, executable stages, no saved outputs.
 notebook_path = ROOT / "notebooks/capstone-eda.ipynb"
