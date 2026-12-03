@@ -8,7 +8,7 @@ This manifest maps the submission requirements directly to repository paths and 
 |---|---|---|
 | One-command orchestrator | `main.py`, `scripts/pipeline_runner.py` | Runs input preflight, regression tests, raw profiling, cleaning, validation, EDA/statistics, chart and report generation, notebook execution, and final checks in a single run. |
 | Pipeline configuration | `config/pipeline.json` | Central configuration for source/target paths, chunk size, test execution, notebook timeout, log path and resource-sampling interval. |
-| Jupyter Notebook | `notebooks/capstone-eda.ipynb` | Executed analytical walkthrough with Markdown explanations, output tables, 13 embedded generated chart outputs, statistical results and interpretations after each A–H section. It is restarted and executed by `main.py`. |
+| Jupyter Notebook | `notebooks/capstone-eda.ipynb` | The orchestrator restarts and executes this notebook after regenerating the current analysis artifacts. A successful run saves execution counts, result tables, 13 generated chart outputs, statistical results and interpretations after each A–H section; the final checker rejects a notebook without those outputs. |
 | Reusable cleaning script | `scripts/data_cleaning.py` | Modular, chunk-based cleaning and transformation pipeline with configurable input, output, profile, and chunk size. |
 | Cleaned dataset | `data/processed/ecommerce-transactions-cleaned.csv` | Generated locally by the cleaning script. Intentionally excluded from Git because it is a large transaction-level export; include the local file in the final submission through the approved submission channel. |
 
@@ -47,7 +47,7 @@ See `visualizations/README.md` for the chart index. Delivery within seven days i
 - File paths are documented and exposed as command-line arguments where appropriate.
 - The EDA sampling operation uses a fixed `random_state=42`; cleaning and audit transformations are deterministic.
 - Scripts validate required inputs, raise clear file/validation errors, and preserve audit outputs for edge cases.
-- Regression tests are in `tests/test_cleaning_pipeline.py`.
+- Regression tests are in `tests/test_cleaning_pipeline.py` and `tests/test_pipeline_runner.py` (eight tests total).
 - The output validator checks schema, transaction uniqueness, arithmetic/ranges, chronology, flags, and reconciliation.
 - Dependencies, including JupyterLab for notebook execution, are listed in `requirements.txt`.
 
