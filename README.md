@@ -1,6 +1,6 @@
 # Indian E-Commerce Transaction Analysis (EDA Capstone)
 
-A reproducible exploratory data analysis of the supplied Indian e-commerce transaction dataset (January 2022-December 2024), implemented against the actual CSV rather than the approximate figures in the assignment brief.
+A reproducible exploratory data analysis of the supplied Indian e-commerce transaction dataset, implemented against the actual CSV rather than the approximate figures in the assignment brief. The exact date range, row count and schema are verified by the raw-data audit.
 
 ## Project outcomes
 
