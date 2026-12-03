@@ -82,6 +82,9 @@ required_flags = {
     "product_price_over_50k_flag", "product_price_over_500k_flag",
     "session_over_300_flag",
 }
+required_source_audit_columns = {
+    "shipping_cost_source_value", "gst_amount_source_value", "refund_amount_source_value"
+}
 
 for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     rows += len(chunk)
@@ -207,6 +210,22 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
                 (~flag_values.isin([0, 1])).sum()
             )
 
+    # Source-value audit columns must preserve the values behind their flags.
+    source_shipping = pd.to_numeric(chunk["shipping_cost_source_value"], errors="coerce")
+    source_gst = pd.to_numeric(chunk["gst_amount_source_value"], errors="coerce")
+    source_ship_flag = pd.to_numeric(chunk["shipping_cost_negative_flag"], errors="coerce").fillna(-1)
+    source_gst_zero_flag = pd.to_numeric(chunk["gst_zero_source_flag"], errors="coerce").fillna(-1)
+    source_gst_negative_flag = pd.to_numeric(chunk["gst_negative_source_flag"], errors="coerce").fillna(-1)
+    quality_flag_mismatches["shipping_source_value_flag_mismatch"] += int(
+        source_ship_flag.ne(source_shipping.lt(0).astype("int8")).sum()
+    )
+    quality_flag_mismatches["gst_source_zero_flag_mismatch"] += int(
+        source_gst_zero_flag.ne(source_gst.eq(0).astype("int8")).sum()
+    )
+    quality_flag_mismatches["gst_source_negative_flag_mismatch"] += int(
+        source_gst_negative_flag.ne(source_gst.lt(0).astype("int8")).sum()
+    )
+
     # Quality flags must agree with the cleaned values / recorded cleaning actions.
     session_values = pd.to_numeric(chunk["session_duration_min"], errors="coerce")
     session_300_flag = pd.to_numeric(chunk["session_over_300_flag"], errors="coerce").fillna(-1)
@@ -309,6 +328,7 @@ validation = {
     "unique_transaction_ids": len(unique_ids),
     "column_count": len(headers),
     "original_columns_preserved": required_original.issubset(set(headers)),
+    "source_monetary_audit_columns_present": required_source_audit_columns.issubset(set(headers)),
     "required_quality_flags_present": all_required_flags_present,
     "return_count": returns,
     "return_rate": returns / rows if rows else None,
@@ -349,6 +369,7 @@ validation = {
     "checks_passed": {
         "transaction_ids_unique": len(unique_ids) == rows,
         "original_30_columns_preserved": required_original.issubset(set(headers)),
+        "source_monetary_audit_columns_present": required_source_audit_columns.issubset(set(headers)),
         "required_quality_flags_present": all_required_flags_present,
         "discounts_in_valid_range": discount_min >= 0 and discount_max <= 100,
         "no_negative_product_price": negative_product_price == 0,
