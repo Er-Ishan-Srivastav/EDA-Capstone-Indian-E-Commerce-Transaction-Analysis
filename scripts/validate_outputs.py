@@ -46,6 +46,14 @@ delivery_before_transaction = 0
 return_reason_on_nonreturn = 0
 return_date_on_nonreturn = 0
 rating_out_of_range = 0
+date_parse_failures = Counter()
+binary_invalid_values = Counter()
+untrimmed_string_values = 0
+uncased_categorical_values = Counter()
+missing_payment_mode_after = 0
+missing_loyalty_after = 0
+delivery_flag_inconsistencies = 0
+delivery_days_null_mismatches = 0
 discount_min = float("inf")
 discount_max = float("-inf")
 discount_negative_after = 0
@@ -110,6 +118,63 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     delivery_diff = (stored_delivery_days - calculated_delivery_days).abs()
     if delivery_diff.notna().any():
         max_delivery_days_diff = max(max_delivery_days_diff, float(delivery_diff.max()))
+
+    # Phase 2 type/format validation: all non-empty date strings must parse.
+    for date_col in ["transaction_date", "delivery_date", "return_date"]:
+        date_text = chunk[date_col].astype("string").str.strip()
+        nonempty_date = date_text.notna() & date_text.ne("")
+        parsed_date = pd.to_datetime(
+            date_text, format="mixed", dayfirst=True, errors="coerce"
+        )
+        date_parse_failures[date_col] += int((nonempty_date & parsed_date.isna()).sum())
+
+    # Boolean fields must contain only 0/1 after cleaning.
+    for boolean_col in ["return_flag", "has_reviews"]:
+        values = pd.to_numeric(chunk[boolean_col], errors="coerce")
+        binary_invalid_values[boolean_col] += int((~values.isin([0, 1])).sum())
+
+    loyalty_values = chunk["loyalty_member"].astype("string")
+    binary_invalid_values["loyalty_member"] += int(
+        (~loyalty_values.isin(["Yes", "No", "Unknown"])).sum()
+    )
+
+    # Check string trimming and categorical title-case normalization.
+    for string_col in chunk.select_dtypes(include=["object", "string"]).columns:
+        values = chunk[string_col].astype("string")
+        trimmed = values.str.strip()
+        untrimmed_string_values += int(
+            (values.notna() & values.ne(trimmed)).sum()
+        )
+
+    categorical_cols = [
+        "product_category", "sub_category", "payment_mode", "order_status",
+        "return_reason", "customer_segment", "device_type", "browser_type",
+        "buyer_state", "seller_state",
+    ]
+    for categorical_col in categorical_cols:
+        values = chunk[categorical_col].dropna().astype("string")
+        uncased_categorical_values[categorical_col] += int(
+            values.ne(values.str.title()).sum()
+        )
+
+    missing_payment_mode_after += int(chunk["payment_mode"].isna().sum())
+    missing_loyalty_after += int(chunk["loyalty_member"].isna().sum())
+
+    missing_delivery_flag = pd.to_numeric(
+        chunk["delivery_date_missing_flag"], errors="coerce"
+    ).fillna(-1)
+    invalid_delivery_flag = pd.to_numeric(
+        chunk["delivery_date_before_transaction_flag"], errors="coerce"
+    ).fillna(-1)
+    delivery_date_missing = chunk["delivery_date"].isna()
+    delivery_flag_inconsistencies += int(
+        (delivery_date_missing & ~missing_delivery_flag.eq(1) &
+         ~invalid_delivery_flag.eq(1)).sum()
+    )
+    delivery_days_values = pd.to_numeric(chunk["delivery_days"], errors="coerce")
+    delivery_days_null_mismatches += int(
+        (delivery_date_missing != delivery_days_values.isna()).sum()
+    )
 
     return_flag = pd.to_numeric(chunk["return_flag"], errors="coerce").fillna(0).eq(1)
     return_reason_on_nonreturn += int((~return_flag & chunk["return_reason"].notna()).sum())
@@ -226,6 +291,14 @@ validation = {
     "return_reason_on_nonreturn_rows": return_reason_on_nonreturn,
     "return_date_on_nonreturn_rows": return_date_on_nonreturn,
     "ratings_out_of_range_rows": rating_out_of_range,
+    "date_parse_failures": dict(date_parse_failures),
+    "invalid_boolean_or_loyalty_values": dict(binary_invalid_values),
+    "untrimmed_string_values": untrimmed_string_values,
+    "uncased_categorical_values": dict(uncased_categorical_values),
+    "missing_payment_mode_after_cleaning": missing_payment_mode_after,
+    "missing_loyalty_member_after_cleaning": missing_loyalty_after,
+    "delivery_flag_inconsistencies": delivery_flag_inconsistencies,
+    "delivery_days_null_mismatches": delivery_days_null_mismatches,
     "max_abs_final_price_formula_difference": max_price_formula_diff,
     "max_abs_delivery_days_difference": max_delivery_days_diff,
     "missing_values_after_cleaning": {
@@ -252,6 +325,14 @@ validation = {
         "return_reason_absent_on_nonreturns": return_reason_on_nonreturn == 0,
         "return_date_absent_on_nonreturns": return_date_on_nonreturn == 0,
         "ratings_within_1_to_5": rating_out_of_range == 0,
+        "all_nonempty_dates_parse": all(v == 0 for v in date_parse_failures.values()),
+        "boolean_fields_are_0_1_and_loyalty_yes_no_unknown": all(v == 0 for v in binary_invalid_values.values()),
+        "all_string_values_trimmed": untrimmed_string_values == 0,
+        "categorical_values_title_case": all(v == 0 for v in uncased_categorical_values.values()),
+        "payment_mode_missing_values_labeled_unknown": missing_payment_mode_after == 0,
+        "loyalty_missing_values_labeled_unknown": missing_loyalty_after == 0,
+        "delivery_missing_flags_consistent": delivery_flag_inconsistencies == 0,
+        "delivery_days_nulls_match_delivery_date_nulls": delivery_days_null_mismatches == 0,
         "final_price_reconciled": max_price_formula_diff < 0.01,
         "delivery_days_reconciled": max_delivery_days_diff < 0.01,
         "decision_log_created": decision_log_valid,
