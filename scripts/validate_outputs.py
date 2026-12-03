@@ -46,6 +46,8 @@ negative_final_price = 0
 negative_gst = 0
 negative_shipping = 0
 negative_refund_after = 0
+negative_refund_source_preserved = 0
+missing_refund_on_return_after = 0
 zero_gst = 0
 zero_gst_on_positive_taxable_base = 0
 delivery_before_transaction = 0
@@ -115,7 +117,11 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     negative_gst += int(gst.lt(0).sum())
     negative_shipping += int(ship.lt(0).sum())
     refund_values = pd.to_numeric(chunk["refund_amount"], errors="coerce")
+    refund_source_values = pd.to_numeric(chunk["refund_amount_source_value"], errors="coerce")
+    returned_mask = pd.to_numeric(chunk["return_flag"], errors="coerce").eq(1)
     negative_refund_after += int(refund_values.lt(0).sum())
+    negative_refund_source_preserved += int(refund_source_values.lt(0).sum())
+    missing_refund_on_return_after += int((returned_mask & refund_values.isna()).sum())
     zero_gst += int(gst.eq(0).sum())
     zero_gst_on_positive_taxable_base += int((gst.eq(0) & (final_price * qty).gt(0)).sum())
 
@@ -355,6 +361,8 @@ validation = {
     "zero_gst_on_positive_taxable_base_after_cleaning": zero_gst_on_positive_taxable_base,
     "negative_shipping_rows_after_cleaning": negative_shipping,
     "negative_refund_rows_after_cleaning": negative_refund_after,
+    "negative_refund_source_rows_preserved": negative_refund_source_preserved,
+    "missing_refund_on_return_rows_after_cleaning": missing_refund_on_return_after,
     "delivery_before_transaction_rows": delivery_before_transaction,
     "return_before_transaction_rows": return_before_transaction,
     "return_reason_on_nonreturn_rows": return_reason_on_nonreturn,
@@ -394,6 +402,9 @@ validation = {
         "no_zero_gst_on_positive_taxable_base": zero_gst_on_positive_taxable_base == 0,
         "no_negative_shipping_after_repair": negative_shipping == 0,
         "no_negative_refund_after_cleaning": negative_refund_after == 0,
+        "negative_refund_source_values_preserved": negative_refund_source_preserved
+            == int(actions.get("negative_refund_cleared", 0)),
+        "all_returned_rows_have_refund_amount": missing_refund_on_return_after == 0,
         "no_delivery_before_transaction": delivery_before_transaction == 0,
         "no_return_date_before_transaction": return_before_transaction == 0,
         "return_reason_absent_on_nonreturns": return_reason_on_nonreturn == 0,
