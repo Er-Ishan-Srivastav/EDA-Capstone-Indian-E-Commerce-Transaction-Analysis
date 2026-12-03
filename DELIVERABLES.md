@@ -50,7 +50,7 @@ Run tests from the repository root:
 python -m unittest discover -s tests -v
 ```
 
-The recorded full-pipeline run passed the 3 regression tests and all 28 output-validation checks. Re-run both after any code change that affects cleaning or transformation.
+The regression suite currently contains four tests and runs in CI together with Python compilation and notebook-JSON validation. The full dataset output-validation report is regenerated locally after the cleaned export is rebuilt; the deliverables checker requires every reported validation check to pass.
 
 ## 5. Repository
 
