@@ -81,7 +81,8 @@ def check_input(path):
         "path": str(path),
         "size_bytes": path.stat().st_size,
         "size_mib": round(path.stat().st_size / (1024 ** 2), 2),
-        "column_count": len(header)
+        "column_count": len(header),
+        "required_columns_present": True
     }
 
 
