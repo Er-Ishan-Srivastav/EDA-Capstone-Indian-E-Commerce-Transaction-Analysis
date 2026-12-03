@@ -9,6 +9,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+try:
+    from .date_utils import parse_mixed_date
+except ImportError:  # Direct execution: python scripts/validate_outputs.py
+    from date_utils import parse_mixed_date
+
 ROOT = Path(__file__).resolve().parents[1]
 PROCESSED = ROOT / "data" / "processed"
 raw_profile_path = PROCESSED / "cleaning_profile.json"
@@ -40,9 +45,11 @@ negative_product_price = 0
 negative_final_price = 0
 negative_gst = 0
 negative_shipping = 0
+negative_refund_after = 0
 zero_gst = 0
 zero_gst_on_positive_taxable_base = 0
 delivery_before_transaction = 0
+return_before_transaction = 0
 return_reason_on_nonreturn = 0
 return_date_on_nonreturn = 0
 rating_out_of_range = 0
@@ -77,7 +84,7 @@ required_flags = {
     "delivery_date_missing_flag", "delivery_date_before_transaction_flag",
     "final_price_negative_source_flag",
     "return_reason_without_return_flag", "return_date_without_return_flag",
-    "shipping_cost_negative_flag", "discount_negative_flag", "discount_over_100_flag",
+    "return_date_invalid_flag", "shipping_cost_negative_flag", "discount_negative_flag", "discount_over_100_flag",
     "session_over_600_flag", "gst_zero_source_flag", "gst_negative_source_flag",
     "product_price_over_50k_flag", "product_price_over_500k_flag",
     "session_over_300_flag",
@@ -107,6 +114,8 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     negative_final_price += int(final_price.lt(0).sum())
     negative_gst += int(gst.lt(0).sum())
     negative_shipping += int(ship.lt(0).sum())
+    refund_values = pd.to_numeric(chunk["refund_amount"], errors="coerce")
+    negative_refund_after += int(refund_values.lt(0).sum())
     zero_gst += int(gst.eq(0).sum())
     zero_gst_on_positive_taxable_base += int((gst.eq(0) & (final_price * qty).gt(0)).sum())
 
@@ -115,10 +124,13 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     if price_diff.notna().any():
         max_price_formula_diff = max(max_price_formula_diff, float(price_diff.max()))
 
-    txn_date = pd.to_datetime(chunk["transaction_date"], errors="coerce")
-    delivery_date = pd.to_datetime(chunk["delivery_date"], errors="coerce")
+    txn_date = parse_mixed_date(chunk["transaction_date"])
+    delivery_date = parse_mixed_date(chunk["delivery_date"])
+    return_date_parsed = parse_mixed_date(chunk["return_date"])
     bad_delivery = delivery_date.lt(txn_date)
+    bad_return_date = return_date_parsed.lt(txn_date)
     delivery_before_transaction += int(bad_delivery.sum())
+    return_before_transaction += int(bad_return_date.sum())
     calculated_delivery_days = (delivery_date - txn_date).dt.total_seconds() / 86400
     stored_delivery_days = pd.to_numeric(chunk["delivery_days"], errors="coerce")
     delivery_diff = (stored_delivery_days - calculated_delivery_days).abs()
@@ -129,9 +141,7 @@ for chunk in pd.read_csv(clean_path, chunksize=100_000, low_memory=False):
     for date_col in ["transaction_date", "delivery_date", "return_date"]:
         date_text = chunk[date_col].astype("string").str.strip()
         nonempty_date = date_text.notna() & date_text.ne("")
-        parsed_date = pd.to_datetime(
-            date_text, format="mixed", dayfirst=True, errors="coerce"
-        )
+        parsed_date = parse_mixed_date(chunk[date_col])
         date_parse_failures[date_col] += int((nonempty_date & parsed_date.isna()).sum())
 
     # Boolean fields must contain only 0/1 after cleaning.
@@ -273,6 +283,8 @@ post_violations = {
     "Zero source GST": zero_gst_on_positive_taxable_base,
     "Negative source GST": negative_gst,
     "Delivery before transaction": delivery_before_transaction,
+    "Return date before transaction": return_before_transaction,
+    "Negative refund amount": negative_refund_after,
     "Return reason without return flag": return_reason_on_nonreturn,
     "Return date without return flag": return_date_on_nonreturn,
 }
@@ -285,6 +297,8 @@ outlier_map = [
     ("Zero source GST", "zero_gst", "gst_zero_source_rows_recalculated", "gst_zero_source_flag"),
     ("Negative source GST", "negative_gst", "gst_negative_source_rows_recalculated", "gst_negative_source_flag"),
     ("Delivery before transaction", "delivery_before_transaction", "delivery_before_transaction_cleared", "delivery_date_before_transaction_flag"),
+    ("Return date before transaction", "return_before_transaction", "return_before_transaction_cleared", "return_date_invalid_flag"),
+    ("Negative refund amount", "negative_refund_amount", "negative_refund_cleared", None),
     ("Return reason without return flag", "return_reason_without_return_flag", "return_reason_removed_from_nonreturn", "return_reason_without_return_flag"),
     ("Return date without return flag", "return_date_without_return_flag", "return_date_removed_from_nonreturn", "return_date_without_return_flag"),
     ("Session above 300 minutes", "session_duration_over_300", "session_over_300_flagged_not_dropped", "session_over_300_flag"),
@@ -340,7 +354,9 @@ validation = {
     "zero_gst_rows_after_cleaning": zero_gst,
     "zero_gst_on_positive_taxable_base_after_cleaning": zero_gst_on_positive_taxable_base,
     "negative_shipping_rows_after_cleaning": negative_shipping,
+    "negative_refund_rows_after_cleaning": negative_refund_after,
     "delivery_before_transaction_rows": delivery_before_transaction,
+    "return_before_transaction_rows": return_before_transaction,
     "return_reason_on_nonreturn_rows": return_reason_on_nonreturn,
     "return_date_on_nonreturn_rows": return_date_on_nonreturn,
     "ratings_out_of_range_rows": rating_out_of_range,
@@ -377,7 +393,9 @@ validation = {
         "no_negative_gst": negative_gst == 0,
         "no_zero_gst_on_positive_taxable_base": zero_gst_on_positive_taxable_base == 0,
         "no_negative_shipping_after_repair": negative_shipping == 0,
+        "no_negative_refund_after_cleaning": negative_refund_after == 0,
         "no_delivery_before_transaction": delivery_before_transaction == 0,
+        "no_return_date_before_transaction": return_before_transaction == 0,
         "return_reason_absent_on_nonreturns": return_reason_on_nonreturn == 0,
         "return_date_absent_on_nonreturns": return_date_on_nonreturn == 0,
         "ratings_within_1_to_5": rating_out_of_range == 0,
@@ -403,6 +421,8 @@ validation = {
             == int(actions.get("shipping_cost_negative_imputed", 0))
             and flag_counts.get("delivery_date_before_transaction_flag", 0)
             == int(actions.get("delivery_before_transaction_cleared", 0))
+            and flag_counts.get("return_date_invalid_flag", 0)
+            == int(actions.get("return_before_transaction_cleared", 0))
             and flag_counts.get("return_reason_without_return_flag", 0)
             == int(actions.get("return_reason_removed_from_nonreturn", 0))
             and flag_counts.get("return_date_without_return_flag", 0)
