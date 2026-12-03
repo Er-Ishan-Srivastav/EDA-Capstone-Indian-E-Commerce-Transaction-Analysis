@@ -59,7 +59,7 @@ def reference_medians():
         "customer_rating": {"Books": 5.0, "Clothing": 5.0, "Furniture": 5.0, "__overall__": 5.0},
         "shipping_cost": {"Books": 25.0, "Clothing": 30.0, "Furniture": 50.0, "__overall__": 25.0},
         "rating_category_state_medians": {
-            "seller_rating": {"Books||Maharashtra": 4.5},
+            "seller_rating": {"Books||Delhi": 4.5},
             "customer_rating": {"Books||Maharashtra": 4.8},
         },
         "rating_category_state_counts": {
