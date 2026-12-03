@@ -290,7 +290,7 @@ for r in recs:
                      r['impact_label']])
 st += [make_table(rec_rows,widths=[38*mm,91*mm,31*mm],
                   cell_style='DecisionCellx',compact=True),Spacer(1,5),
-       p('All figures are scenarios, not forecasts. The reason-level estimate uses the category-average recorded refund because refund totals are not available by reason. The platform-wide one-percentage-point return scenario overlaps the category scenarios; do not add them. COD savings assume ₹50-₹100 avoided per shifted order. The regional estimate assumes a 5% revenue uplift under the assignment flat-18% formula. None represents realized savings or profit.','Smallx'),
+       p('All figures are scenarios, not forecasts. The reason-level estimate uses the category-average cleaned refund amount because refund totals are not available by reason; invalid or missing returned-order amounts use the documented full-refund fallback assumption. The platform-wide one-percentage-point return scenario overlaps the category scenarios; do not add them. COD savings assume ₹50-₹100 avoided per shifted order. The regional estimate assumes a 5% revenue uplift under the assignment flat-18% formula. None represents realized savings or profit.','Smallx'),
        p('Conclusion','H2x'),p('The strongest conclusion is that the actual dataset is more balanced than the challenge narrative suggests. Return rates, seller ratings, delivery durations, payment modes, and revenue shares exhibit little differentiation. The immediate priority is to validate source-system semantics (especially order status versus return flag), establish measurable delivery SLAs, improve completeness of payment/loyalty capture, and obtain cost data before claiming margin improvements.','Bodyx')]
 coverage_by_section = coverage.assign(section=coverage.question_id.str[0]).groupby('section').agg(
     questions=('question_id','count'),
@@ -320,7 +320,7 @@ st += [p('Executive Summary','CoverTitle2'),p(f'Indian E-Commerce Transaction An
         p(f'The actual source profile is compared with the brief in dataset_description_claim_audit.csv. Using the assignment's flat-18% regional revenue formula, the top two states contribute {pct(region.head(2).revenue.sum()/region.revenue.sum(),1)}. Current row counts and source anomalies are read from the regenerated cleaning profile, not hardcoded challenge assumptions. Order_status/return_flag disagreements total {int(rawanom.get("return_status_flag_conflicts",0)):,} raw rows.','Bodyx')]
 rows=[['Priority action','Business case','Scenario impact']]
 for r in recs[:3]:
-    if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided refund value (scenario)'
+    if r['priority']==1: impact=money(r['illustrative_inr_impact'])+' avoided cleaned refund value (scenario)'
     elif r['priority']==2: impact=f"₹{r['illustrative_inr_impact_low']/100000:.2f}-{r['illustrative_inr_impact_high']/100000:.2f} lakh/year"
     else: impact=money(r['illustrative_inr_impact'])+' revenue opportunity (scenario)'
     rows.append([r['recommendation'],r['evidence']+' '+r['action'],impact])
