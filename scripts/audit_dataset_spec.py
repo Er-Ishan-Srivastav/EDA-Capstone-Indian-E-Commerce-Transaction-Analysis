@@ -162,6 +162,15 @@ def main() -> None:
         gst = num("gst_amount")
         shipping = num("shipping_cost")
         refund = num("refund_amount")
+        category_text = chunk["product_category"].astype("string").str.strip().str.title() if "product_category" in chunk else pd.Series(pd.NA,index=chunk.index,dtype="string")
+        inferred_gst_rate = category_text.map({
+            "Books":0.05,"Clothing":0.05,"Groceries":0.05,"Home":0.12,
+            "Beauty":0.18,"Electronics":0.18,"Furniture":0.18,"Sports":0.18,
+        })
+        expected_gst = final_price * qty * inferred_gst_rate
+        transaction_date_parsed = parse_dates(chunk["transaction_date"]) if "transaction_date" in chunk else pd.Series(pd.NaT,index=chunk.index)
+        delivery_date_parsed = parse_dates(chunk["delivery_date"]) if "delivery_date" in chunk else pd.Series(pd.NaT,index=chunk.index)
+        calculated_delivery_days = (delivery_date_parsed - transaction_date_parsed).dt.total_seconds() / 86400
         session = num("session_duration_min")
         return_flag_raw = chunk["return_flag"].astype("string").str.strip().str.casefold() if "return_flag" in chunk else pd.Series(pd.NA, index=chunk.index, dtype="string")
         return_flag_map = return_flag_raw.map({
@@ -199,8 +208,14 @@ def main() -> None:
             "customer_rating_outside_1_5": ~customer_rating.between(1, 5) & customer_rating.notna(),
             "gst_negative": gst.lt(0),
             "gst_zero": gst.eq(0),
+            "gst_formula_mismatch_gt_0_01_using_inferred_category_rates":
+                (gst - expected_gst).abs().gt(0.01) & inferred_gst_rate.notna(),
             "shipping_negative": shipping.lt(0),
             "shipping_over_500": shipping.gt(500),
+            "shipping_zero_when_order_value_under_500":
+                shipping.eq(0) & (final_price * qty).le(500),
+            "delivery_days_formula_mismatch_gt_0_01":
+                (delivery_days - calculated_delivery_days).abs().gt(0.01),
             "refund_negative": refund.lt(0),
             "refund_mismatch_gt_0_01_on_returns":
                 (return_flag.eq(1) & (refund - final_price * qty).abs().gt(0.01)),
@@ -278,6 +293,7 @@ def main() -> None:
         ("Product price NULLs ~3%", "product_price missing %", pct(int(null_counts.get("product_price", 0)), raw_rows), "2%-4% expected", 2 <= pct(int(null_counts.get("product_price", 0)), raw_rows) <= 4),
         ("Product price below ₹500", "product_price_below_500", int(anomaly["product_price_below_500"]), "Review values below nominal range", True),
         ("Product price >₹200K outliers", "product_price_over_200000", int(anomaly["product_price_over_200000"]), "At least one expected", anomaly["product_price_over_200000"] > 0),
+        ("GST formula consistency", "gst_formula_mismatch_gt_0_01_using_inferred_category_rates", int(anomaly["gst_formula_mismatch_gt_0_01_using_inferred_category_rates"]), "Measured against project-inferred category rates; not statutory advice", True),
         ("Negative discounts ~96K", "discount_negative", int(anomaly["discount_negative"]), "85K-110K expected", 85_000 <= anomaly["discount_negative"] <= 110_000),
         ("Discounts >100% ~96K", "discount_over_100", int(anomaly["discount_over_100"]), "85K-110K expected", 85_000 <= anomaly["discount_over_100"] <= 110_000),
         ("Final-price mismatches ~100K", "final_price_formula_mismatch_gt_0_01", int(anomaly["final_price_formula_mismatch_gt_0_01"]), "80K-130K expected", 80_000 <= anomaly["final_price_formula_mismatch_gt_0_01"] <= 130_000),
@@ -289,6 +305,7 @@ def main() -> None:
         ("Delivery dates missing ~20%", "delivery_date missing %", pct(int(null_counts.get("delivery_date", 0)), raw_rows), "15%-25% expected", 15 <= pct(int(null_counts.get("delivery_date", 0)), raw_rows) <= 25),
         ("Delivery days NULLs ~20%", "delivery_days missing %", pct(int(null_counts.get("delivery_days", 0)), raw_rows), "15%-25% expected", 15 <= pct(int(null_counts.get("delivery_days", 0)), raw_rows) <= 25),
         ("Delivery before transaction ~40K", "delivery_before_transaction", int(anomaly["delivery_before_transaction"]), "30K-50K expected", 30_000 <= anomaly["delivery_before_transaction"] <= 50_000),
+        ("Delivery days recompute from timestamps", "delivery_days_formula_mismatch_gt_0_01", int(anomaly["delivery_days_formula_mismatch_gt_0_01"]), "Mismatch count reported", True),
         ("Seller/customer rating NULLs ~10%", "seller/customer rating missing %", (pct(int(null_counts.get("seller_rating", 0)), raw_rows), pct(int(null_counts.get("customer_rating", 0)), raw_rows)), "Each 8%-12% expected", all(8 <= pct(int(null_counts.get(c, 0)), raw_rows) <= 12 for c in ("seller_rating", "customer_rating"))),
         ("Customer segment NULLs ~2%", "customer_segment missing %", pct(int(null_counts.get("customer_segment", 0)), raw_rows), "1%-3% expected", 1 <= pct(int(null_counts.get("customer_segment", 0)), raw_rows) <= 3),
         ("Buyer state NULLs ~1%", "buyer_state missing %", pct(int(null_counts.get("buyer_state", 0)), raw_rows), "0.5%-1.5% expected", 0.5 <= pct(int(null_counts.get("buyer_state", 0)), raw_rows) <= 1.5),
@@ -301,6 +318,7 @@ def main() -> None:
         ("Loyalty member NULLs ~5%", "loyalty_member missing %", pct(int(null_counts.get("loyalty_member", 0)), raw_rows), "3%-7% expected", 3 <= pct(int(null_counts.get("loyalty_member", 0)), raw_rows) <= 7),
         ("Session duration NULLs ~0.5%", "session_duration_min missing %", pct(int(null_counts.get("session_duration_min", 0)), raw_rows), "0%-1% expected", 0 <= pct(int(null_counts.get("session_duration_min", 0)), raw_rows) <= 1),
         ("Shipping cost >₹500 ~5K", "shipping_cost_over_500", int(anomaly["shipping_over_500"]), "1K-10K expected", 1_000 <= anomaly["shipping_over_500"] <= 10_000),
+        ("Shipping fee vs free-shipping rule", "shipping_zero_when_order_value_under_500", int(anomaly["shipping_zero_when_order_value_under_500"]), "Potential mismatch count reported; validate shipping rule semantics", True),
         ("Session duration >600 min ~0.1%", "session_over_600", int(anomaly["session_over_600"]), "At least one expected", anomaly["session_over_600"] > 0),
     ]
     claim_rows = []
