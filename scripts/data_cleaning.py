@@ -270,6 +270,12 @@ def clean_chunk(chunk: pd.DataFrame, medians: dict, counters: Counter) -> pd.Dat
             continue
         df[c] = pd.to_numeric(df[c], errors="coerce")
 
+    # Preserve original monetary fields before any imputation/recalculation.
+    # These are audit columns, not analytical substitutes for cleaned values.
+    df["shipping_cost_source_value"] = df["shipping_cost"].copy()
+    df["gst_amount_source_value"] = df["gst_amount"].copy()
+    df["refund_amount_source_value"] = df["refund_amount"].copy()
+
     # A negative product_price is intrinsically invalid; a negative source
     # final_price may be derivative of an invalid discount and is checked later.
     negative_product = df["product_price"].lt(0)
