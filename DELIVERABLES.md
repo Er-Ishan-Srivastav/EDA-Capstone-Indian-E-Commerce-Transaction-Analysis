@@ -60,7 +60,7 @@ python main.py --input data/raw/ecommerce-transactions-raw.csv
 
 For notebook-only inspection after a successful run, open `notebooks/capstone-eda.ipynb` and inspect the saved outputs. To rebuild interactively, use **Kernel → Restart Kernel and Run All**.
 
-The regression suite currently contains four tests and runs in CI together with Python compilation and notebook-JSON validation. The full dataset output-validation report is regenerated locally after the cleaned export is rebuilt; the deliverables checker requires every reported validation check to pass.
+The regression suite currently contains eight tests covering cleaning rules, shared date parsing, configuration and input preflight. CI compiles the Python entrypoint/scripts/tests and validates notebook JSON before running the tests. The full dataset output-validation report is regenerated locally after the cleaned export is rebuilt; the deliverables checker requires every reported validation check to pass.
 
 ## 5. Repository
 
@@ -71,6 +71,10 @@ The repository contains the required folders and supporting files:
 ├── .gitignore
 ├── README.md
 ├── DELIVERABLES.md
+├── main.py
+├── execution_summary.json
+├── config/
+│   └── pipeline.json
 ├── requirements.txt
 ├── data/
 │   ├── raw/                 # supplied source CSV; excluded from Git
@@ -83,6 +87,7 @@ The repository contains the required folders and supporting files:
 │   ├── eda-report.pdf
 │   └── executive-summary.pdf
 ├── scripts/
+│   ├── pipeline_runner.py
 │   ├── check_deliverables.py
 │   ├── date_utils.py
 │   ├── audit_dataset_spec.py
@@ -91,6 +96,8 @@ The repository contains the required folders and supporting files:
 │   ├── eda_analysis.py
 │   └── build_reports.py
 ├── tests/
+│   ├── test_cleaning_pipeline.py
+│   └── test_pipeline_runner.py
 └── visualizations/
 ```
 
